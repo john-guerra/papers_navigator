@@ -55,18 +55,30 @@ describe("topics filter", () => {
 });
 
 describe("wrapLabel", () => {
-  it("breaks topic labels after each comma, then at about 18 characters", () => {
+  it("wraps topic labels at about 18 characters, commas staying with their word", () => {
     expect(wrapLabel("Topological, dimensionality reduction")).toEqual([
       "Topological,",
       "dimensionality",
       "reduction",
     ]);
     expect(wrapLabel("Graph, semantic, spatial")).toEqual([
-      "Graph,",
-      "semantic,",
+      "Graph, semantic,",
       "spatial",
     ]);
+    expect(wrapLabel("Creative, generative, GenAI")).toEqual([
+      "Creative,",
+      "generative, GenAI",
+    ]);
+    expect(wrapLabel("Haptic, touch, tactile")).toEqual([
+      "Haptic, touch,",
+      "tactile",
+    ]);
+    expect(wrapLabel("Gaze Autonomy")).toEqual(["Gaze Autonomy"]);
     expect(wrapLabel("Uncertainty")).toEqual(["Uncertainty"]);
+    expect(wrapLabel("Supercalifragilisticexpialidocious words")).toEqual([
+      "Supercalifragilisticexpialidocious",
+      "words",
+    ]);
     expect(wrapLabel("Visual analytics for climate data")).toEqual([
       "Visual analytics",
       "for climate data",
@@ -163,7 +175,8 @@ describe("cullLabels inside the plot", () => {
     const [edge, middle] = cullLabels(
       [
         { text: "Volume, rendering, neural", x: 100, y: 50 },
-        { text: "Middle", x: 50, y: 50 },
+        // Clear of the edge label once it wraps to two wider lines
+        { text: "Middle", x: 15, y: 50 },
       ],
       { width: 300, height: 200, xDomain: [0, 100], yDomain: [0, 100] },
     );

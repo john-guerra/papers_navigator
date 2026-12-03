@@ -98,23 +98,22 @@ export function topCategories(data, field, n = MAX_CATEGORIES) {
 }
 
 /**
- * A topic label's lines: split after each ", " (topics are "a, b, c" keyword lists), then
- * words wrapped to about `max` characters per line. A single long word keeps its own line.
+ * A topic label's lines: its words wrapped to about `max` characters per line (commas stay with
+ * their word, so "Creative, generative, GenAI" takes two lines, not three). A single long word
+ * keeps its own line.
  */
 export function wrapLabel(text, max = 18) {
-  const parts = String(text ?? "").split(", ");
   const lines = [];
-  parts.forEach((part, i) => {
-    const words = `${part}${i < parts.length - 1 ? "," : ""}`.split(" ");
-    let line = "";
-    for (const word of words) {
-      if (line && line.length + 1 + word.length > max) {
-        lines.push(line);
-        line = word;
-      } else line = line ? `${line} ${word}` : word;
-    }
-    if (line) lines.push(line);
-  });
+  let line = "";
+  for (const word of String(text ?? "")
+    .split(" ")
+    .filter(Boolean)) {
+    if (line && line.length + 1 + word.length > max) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
   return lines;
 }
 
