@@ -228,7 +228,8 @@ def run(conference_id: str, file: Path | None = None, root: Path = ROOT) -> dict
     if file:
         text = Path(file).read_text(encoding="utf-8")
     else:
-        text = fetch_cached(sigchi["programUrl"], Path(root) / "pipeline" / "cache" / conference_id, refresh=True)
+        cache_dir = Path(root) / "pipeline" / "cache" / conference_id
+        text = fetch_cached(sigchi["programUrl"], cache_dir, refresh=True, name="program.json")
     program = json.loads(text)
     info = program.get("publicationInfo") or {}
     print(f"program version {info.get('version')}, published {info.get('publicationDate')}")

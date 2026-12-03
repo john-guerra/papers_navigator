@@ -138,3 +138,20 @@ def test_only_web_links(program):
     bad["contents"][0]["addons"]["Presentation Video"]["url"] = "javascript:alert(1)"
     links = by_id(build_papers(bad, SIGCHI))["300"]["links"]
     assert links == [{"label": "ACM DL", "url": "https://doi.org/10.1145/1.300"}]
+
+
+def test_run_downloads_the_program_into_program_json(tmp_path, monkeypatch):
+    import pipeline.fetch_sigchi as sigchi
+
+    calls = []
+
+    def fake_fetch(url, cache_dir, **kwargs):
+        calls.append((url, cache_dir, kwargs))
+        return (FIXTURES / "sigchi_program.json").read_text()
+
+    monkeypatch.setattr(sigchi, "fetch_cached", fake_fetch)
+    conf = tmp_path / "conferences" / "testconf"
+    (conf / "data").mkdir(parents=True)
+    (conf / "config.json").write_text(json.dumps({"id": "testconf", "sigchi": {**SIGCHI, "programUrl": "https://example.org/p"}}))
+    sigchi.run("testconf", root=tmp_path)
+    assert calls == [("https://example.org/p", tmp_path / "pipeline" / "cache" / "testconf", {"refresh": True, "name": "program.json"})]

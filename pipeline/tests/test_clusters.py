@@ -163,3 +163,10 @@ def test_leaf_selection_splits_a_continent_into_its_parts():
     labels, _ = clusters.compute([{"title": f"Layout{i % 9} graph{i % 4}", "abstract": f"Network{i % 5} drawing{i % 3}"} for i in range(len(xy))], xy,
                                  {"minClusterSize": 8, "minSamples": 3, "selectionMethod": "leaf"})
     assert labels.tolist() == leaf.tolist()
+
+
+def test_unknown_selection_method_is_a_clear_config_error():
+    import pytest
+
+    with pytest.raises(ValueError, match='clusters.selectionMethod must be "eom" or "leaf"'):
+        clusters.cluster_points(blobs([20, 20]), min_cluster_size=8, min_samples=3, selection_method="leafs")

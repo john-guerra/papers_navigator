@@ -21,6 +21,8 @@ const papers = FileAttachment("data/papers.json").json();
 // The navbar's My Papers count, like every other page
 const store = createMyPapers({ followed: createFollowedStore(conference.id), rules: createRulesStore(conference.id), papers });
 invalidation.then(bindMyPapersBadge(store));
+// CHI programs list no keywords: About then mentions none
+const hasKeywords = hasFacetValues(papers, "keywords");
 const sourceHost = hostName(conference.listingUrl ?? conference.baseUrl);
 const dates = conferenceDateRange(conference.days);
 // A fresh element per use (a node can only be in one place)
@@ -143,7 +145,7 @@ Explore is the home page: a search box, filters, a map of the whole program and 
 
 ### Filter the program
 
-- The facet buttons under the search narrow the matching papers: **Type** (main tracks by default), **Author**, **Institution**, **Keyword**, **Topic** and **Session**. Each opens a list with counts among the matching papers and a search box.
+- The facet buttons under the search narrow the matching papers: **Type** (main tracks by default), **Author**, **Institution**, ${hasKeywords ? "**Keyword**, " : ""}**Topic** and **Session**. Each opens a list with counts among the matching papers and a search box.
 - An active facet shows its value on the button; its ✕ clears it. **Clear all** empties the search and the map region; in the filters it goes back to Main tracks.
 - Constraints that aren't facets (your search, a map region) appear as chips with a ✕.
 - On a phone the facets fold into one **Filters (n)** button.
@@ -256,8 +258,8 @@ After one visit, My Papers, the itinerary, Now / Next and Researchers keep worki
 **Researchers** in the navbar lists everyone with a paper in the ${conference.name} program.
 
 - Search by name or institution (accents don't matter); click a name for their profile. Author names everywhere in the app link here too.
-- A profile shows **When they present** (with the next talk), their **Topics and keywords**, **Co-authors** and **Papers**, with ⚠ when one overlaps something in your list.
-- **Inferred topics** are clusters of papers on the map, inferred from the abstracts and labelled automatically; they aren't assigned by the conference. ${hasFacetValues(papers, "keywords") ? "" : `The ${conference.name} program lists no keywords, so this site has none for it. `}Click a topic or keyword (here or in a paper's details) to see its papers on Explore.
+- A profile shows **When they present** (with the next talk), their **${hasKeywords ? "Topics and keywords" : "Topics"}**, **Co-authors** and **Papers**, with ⚠ when one overlaps something in your list.
+- **Inferred topics** are clusters of papers on the map, inferred from the abstracts and labelled automatically; they aren't assigned by the conference. ${hasKeywords ? "" : `The ${conference.name} program lists no keywords, so this site has none for it. `}Click a topic${hasKeywords ? " or keyword" : ""} (here or in a paper's details) to see its papers on Explore.
 - **Watch** keeps all their papers in My Papers; **Add N to My Papers** adds the current ones once.
 
 ## Acknowledgments

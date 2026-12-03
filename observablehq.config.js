@@ -94,10 +94,19 @@ ${appHeadLinks(conference)}
     if (!open || !(event.key === "Escape" || (event.type === "click" && !open.contains(event.target)))) return;
     const hadFocus = open.contains(document.activeElement);
     open.open = false;
-    if (event.key === "Escape" && hadFocus) open.querySelector("summary").focus();
+    if (event.key !== "Escape") return;
+    // This Escape was the menu's: the page's own Escape handlers (Explore's panels) don't get it
+    event.stopImmediatePropagation();
+    if (hadFocus) open.querySelector("summary").focus();
   };
   document.addEventListener("click", closeSwitch);
-  document.addEventListener("keydown", closeSwitch);
+  // Capture on window: runs before any page handler
+  addEventListener("keydown", closeSwitch, true);
+  // A page restored by the back button comes back as it was left, menu open included
+  addEventListener("pageshow", () => {
+    const open = document.querySelector(".conference-switch[open]");
+    if (open) open.open = false;
+  });
 </script>`,
   // No left sidebar; a Bootstrap-style navbar instead. On phones (< 640px) its links move to a
   // bottom tab bar (DESIGN.md → Nav bar); the Options button is revealed by pages that have

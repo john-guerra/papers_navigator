@@ -35,19 +35,22 @@ describe("conferenceSwitchHtml", () => {
     expect(doc.querySelector("summary").textContent).toContain(
       "CHI 2026 Papers",
     );
-    const items = [...doc.querySelectorAll(".conference-switch-menu a")];
+    const items = [...doc.querySelectorAll(".conference-switch-menu li > *")];
     expect(items.map((a) => a.textContent.trim())).toEqual([
       "IEEE VIS 2026",
       "CHI 2026",
     ]);
     expect(items[1].getAttribute("aria-current")).toBe("true");
     expect(items[0].hasAttribute("aria-current")).toBe(false);
+    // The current conference is where you are: not a link (it used to lead to Explore)
+    expect(items[1].tagName).toBe("SPAN");
+    expect(items[0].tagName).toBe("A");
   });
 
   it("links to the same page on the other conference's site", () => {
     const at = (path) =>
       dom(conferenceSwitchHtml(chi, [chi, vis], path))
-        .querySelector(".conference-switch-menu a:not([aria-current])")
+        .querySelector(".conference-switch-menu a")
         .getAttribute("href");
     const site = "https://example.org/viz/papersNavigator/ieeevis2026/";
     expect(at("/live")).toBe(`${site}live.html`);
@@ -56,7 +59,7 @@ describe("conferenceSwitchHtml", () => {
     expect(at("/index")).toBe(site);
     // Framework opens absolute links in a new tab unless they name a target
     const other = dom(conferenceSwitchHtml(chi, [chi, vis], "/")).querySelector(
-      ".conference-switch-menu a:not([aria-current])",
+      ".conference-switch-menu a",
     );
     expect(other.getAttribute("target")).toBe("_self");
   });

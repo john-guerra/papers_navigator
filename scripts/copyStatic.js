@@ -101,15 +101,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.warn(
       `⚠️  social card missing: ${name} (make it with scripts/og.js)`,
     );
-  const files = [
-    ...staticFiles(conference).filter((name) => !missing.includes(name)),
-    ...ICON_FILES,
-  ];
   await copyStatic(ICON_FILES, srcDir, distDir);
   await writeManifest(conference, distDir);
   if (conference.siteUrl) await writeSitemap(conference, distDir);
+  const cards = staticFiles(conference).filter(
+    (name) => !missing.includes(name),
+  );
   console.log(
-    `static → ${distDir}: ${files.join(", ") || "(none)"}, manifest.webmanifest, sitemap.xml`,
+    `static → ${distDir}: ${[...cards, ...ICON_FILES].join(", ")}, manifest.webmanifest, sitemap.xml`,
   );
   const fonts = await copyFonts(srcDir, distDir);
   console.log(`fonts → ${distDir}/_file/fonts: ${fonts.length} files`);

@@ -5,6 +5,7 @@ import {
   renderAuthorIndex,
   renderAuthorNotFound,
   renderAuthorProfile,
+  topicsHeading,
 } from "../src/components/authorPages.js";
 
 const tz = "US/Eastern";
@@ -308,5 +309,13 @@ describe("renderAuthorProfile (#78)", () => {
     expect(color.getAttribute("aria-label")).toBe(
       "Keyword “Color” (1 of theirs): show its papers on Explore",
     );
+  });
+});
+
+describe("topicsHeading", () => {
+  it("names only what the profile shows (CHI has no keywords)", () => {
+    expect(topicsHeading(2, 3)).toBe("Topics and keywords");
+    expect(topicsHeading(2, 0)).toBe("Topics");
+    expect(topicsHeading(0, 3)).toBe("Keywords");
   });
 });

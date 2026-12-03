@@ -48,7 +48,7 @@ export function conferenceSwitchHtml(current, configs, path) {
     .sort((a, b) => (b.days?.[0] ?? "").localeCompare(a.days?.[0] ?? ""))
     .map((c) =>
       c.id === current.id
-        ? `<li><a href="./" aria-current="true">${escape(c.name)}</a></li>`
+        ? `<li><span aria-current="true">${escape(c.name)}</span></li>`
         : `<li><a href="${escape(c.siteUrl)}${pageFile(path)}" target="_self">${escape(c.name)}</a></li>`,
     )
     .join("");

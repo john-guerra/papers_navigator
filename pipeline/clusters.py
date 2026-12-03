@@ -43,6 +43,8 @@ def cluster_points(xy, min_cluster_size=12, min_samples=3, selection_method="eom
     """HDBSCAN labels (-1 = noise), renumbered so cluster 0 is the largest (ties: first seen)."""
     from sklearn.cluster import HDBSCAN
 
+    if selection_method not in ("eom", "leaf"):
+        raise ValueError(f'config clusters.selectionMethod must be "eom" or "leaf", not {selection_method!r}')
     if len(xy) < max(min_cluster_size, min_samples + 1):
         return np.full(len(xy), -1)
     raw = HDBSCAN(

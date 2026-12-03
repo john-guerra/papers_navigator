@@ -158,3 +158,39 @@ describe("conference switcher focus", () => {
     expect(document.activeElement).toBe(document.querySelector("summary"));
   });
 });
+
+describe("conference switcher, page life", () => {
+  const openMenu = () => {
+    document.body.innerHTML = `<details class="conference-switch" open><summary>CHI 2026 Papers</summary><ul class="conference-switch-menu"><li><a href="https://example.org/">IEEE VIS 2026</a></li></ul></details><main>page</main>`;
+    window.eval(headScripts().find((code) => code.includes("aria-current")));
+    return document.querySelector(".conference-switch");
+  };
+
+  it("an Escape that closes the menu doesn't also reach the page's own Escape handlers", () => {
+    page("/");
+    const menu = openMenu();
+    let pageSawIt = false;
+    document.addEventListener("keydown", () => (pageSawIt = true));
+    document
+      .querySelector("main")
+      .dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    expect(menu.open).toBe(false);
+    expect(pageSawIt).toBe(false);
+    // With the menu closed, Escape is the page's again
+    document
+      .querySelector("main")
+      .dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    expect(pageSawIt).toBe(true);
+  });
+
+  it("closes when the page comes back from the back/forward cache", () => {
+    page("/");
+    const menu = openMenu();
+    window.dispatchEvent(new window.Event("pageshow"));
+    expect(menu.open).toBe(false);
+  });
+});
