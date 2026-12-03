@@ -204,3 +204,54 @@ def test_run_without_embeddings_still_clusters(tmp_path):
     clusters.run("testconf", root=tmp_path)
     papers = json.loads((conf / "data" / "papers.json").read_text())
     assert all("topicFit" not in p for p in papers)
+
+
+def three_topic_papers(n=12):
+    """3 groups of papers that differ in meaning (embeddings) but sit on one blob of the map."""
+    rng = np.random.default_rng(4)
+    emb = np.vstack([rng.normal(0, 0.05, (n, 16)) + np.eye(16)[g] for g in range(3)])
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    xy = rng.normal(0, 0.3, (3 * n, 2))
+    papers = [{"id": f"p{i}", "type": "paper", "title": DOCS[i % len(DOCS)], "abstract": None, "keywords": []}
+              for i in range(3 * n)]
+    return papers, xy, emb
+
+
+def test_clustering_in_embedding_space_finds_topics_the_flat_map_merges():
+    papers, xy, emb = three_topic_papers()
+    opts = {"minClusterSize": 6, "minSamples": 3}
+    on_map, _ = clusters.compute(papers, xy, opts)
+    in_meaning, info = clusters.compute(papers, xy, {**opts, "space": "embedding"}, embeddings=emb)
+    assert on_map.max() + 1 <= 1
+    assert in_meaning.max() + 1 == 3
+    groups = [set(in_meaning[g * 12:(g + 1) * 12].tolist()) for g in range(3)]
+    assert all(len(g - {-1}) == 1 for g in groups)  # each group one topic
+
+
+def test_embedding_space_is_deterministic():
+    papers, xy, emb = three_topic_papers()
+    opts = {"minClusterSize": 6, "minSamples": 3, "space": "embedding"}
+    a, _ = clusters.compute(papers, xy, opts, embeddings=emb)
+    b, _ = clusters.compute(papers, xy, opts, embeddings=emb)
+    assert a.tolist() == b.tolist()
+
+
+def test_only_the_configured_types_are_clustered_and_labelled():
+    xy = blobs([5, 5, 5])
+    papers = [{"id": f"p{i}", "type": "paper", "title": DOCS[i], "abstract": None, "keywords": []} for i in range(15)]
+    papers[0]["type"] = "meetup"
+    papers[0]["title"] = "Meetup zebra zebra zebra"
+    labels, info = clusters.compute(papers, xy, {"minClusterSize": 4, "minSamples": 2, "types": ["paper"]})
+    assert labels[0] == -1
+    assert set(labels[1:].tolist()) == {0, 1, 2}
+    assert not any("zebra" in " ".join(c["terms"]) for c in info)
+
+
+def test_space_errors_are_clear():
+    import pytest
+
+    papers, xy, emb = three_topic_papers()
+    with pytest.raises(ValueError, match='clusters.space must be "map" or "embedding"'):
+        clusters.compute(papers, xy, {"space": "5d"}, embeddings=emb)
+    with pytest.raises(ValueError, match="needs the embeddings"):
+        clusters.compute(papers, xy, {"space": "embedding"})

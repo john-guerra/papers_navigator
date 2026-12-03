@@ -11,7 +11,10 @@ finds 2 clusters (30% noise) because distances concentrate in high dimensions, w
 it finds ~16 topics; clustering what the map shows also keeps every label on a visible clump
 (same approach as chi2026_papers/scripts/compute_topic_labels.py). Deterministic: HDBSCAN has
 no randomness and the UMAP projection uses a fixed seed.
-Parameters come from config.json → "clusters" (minClusterSize, minSamples, stopWords, and
+Parameters come from config.json → "clusters" (minClusterSize, minSamples, stopWords; `types`,
+the paper types to cluster (default all; CHI: papers and journals, so meetups and posters don't
+shape or name topics); `space`, "map" (default) or "embedding" (a 5-d UMAP of the embeddings:
+more coherent topics, more spread on the map; CHI 2026); and
 selectionMethod: "eom", the default, or "leaf" for a map that is one large continent with no
 clear islands, as CHI 2026's: "eom" then keeps the continent as one topic).
 """
@@ -163,25 +166,56 @@ def paper_text(paper) -> str:
     return " ".join([paper.get("title") or "", paper.get("abstract") or "", " ".join(paper.get("keywords") or [])])
 
 
-def compute(papers, xy, options=None):
-    """(labels per paper, [{id, label, size, terms}]) for papers positioned at `xy`."""
+def reduce_embeddings(embeddings, dims=5, seed=42) -> np.ndarray:
+    """The embeddings reduced to a few dimensions for clustering (BERTopic's approach): more of
+    the meaning survives than in the 2D map, so topics the map squeezes together come apart.
+    Cosine UMAP with a fixed seed: the same embeddings give the same topics."""
+    import umap
+
+    emb = np.asarray(embeddings, dtype=float)
+    neighbours = max(2, min(15, len(emb) - 1))
+    return umap.UMAP(
+        n_components=dims, n_neighbors=neighbours, min_dist=0.0, metric="cosine", random_state=seed
+    ).fit_transform(emb)
+
+
+def compute(papers, xy, options=None, embeddings=None):
+    """(labels per paper, [{id, label, size, terms}]). Only papers of config `types` (default:
+    all) are clustered and named; the rest get -1 (add_topic_fit gives them their closest topic).
+    `space`: "map" clusters the 2D positions `xy`; "embedding" the reduced `embeddings`."""
     opts = {**DEFAULTS, **(options or {})}
-    labels = cluster_points(xy, opts["minClusterSize"], opts["minSamples"], opts["selectionMethod"])
-    docs = [paper_text(p) for p in papers]
-    if labels.max(initial=-1) < 0:
+    space = opts.get("space", "map")
+    if space not in ("map", "embedding"):
+        raise ValueError(f'config clusters.space must be "map" or "embedding", not {space!r}')
+    if space == "embedding" and embeddings is None:
+        raise ValueError('config clusters.space "embedding" needs the embeddings (embeddings.bin)')
+    types = opts.get("types")
+    rows = [i for i, p in enumerate(papers) if not types or p.get("type") in types]
+    labels = np.full(len(papers), -1)
+    if not rows:
         return labels, []
-    terms = ctfidf_terms(docs, labels, stop_words=GENERIC_WORDS + list(opts["stopWords"]))
-    forms = surface_forms([p.get("abstract") for p in papers], [p.get("title") for p in papers])
+    points = (
+        reduce_embeddings(np.asarray(embeddings)[rows], opts.get("dims", 5))
+        if space == "embedding"
+        else np.asarray(xy, dtype=float)[rows]
+    )
+    sub = cluster_points(points, opts["minClusterSize"], opts["minSamples"], opts["selectionMethod"])
+    labels[rows] = sub
+    if sub.max(initial=-1) < 0:
+        return labels, []
+    chosen = [papers[i] for i in rows]
+    terms = ctfidf_terms([paper_text(p) for p in chosen], sub, stop_words=GENERIC_WORDS + list(opts["stopWords"]))
+    forms = surface_forms([p.get("abstract") for p in chosen], [p.get("title") for p in chosen])
     info = [
-        {"id": c, "label": make_label(t, forms), "size": int((labels == c).sum()), "terms": t}
+        {"id": c, "label": make_label(t, forms), "size": int((sub == c).sum()), "terms": t}
         for c, t in enumerate(terms)
     ]
     return labels, info
 
 
-def add_clusters(papers, xy, options=None) -> list[dict]:
+def add_clusters(papers, xy, options=None, embeddings=None) -> list[dict]:
     """Sets `cluster` / `clusterLabel` on each paper (None for noise); returns the cluster list."""
-    labels, info = compute(papers, xy, options)
+    labels, info = compute(papers, xy, options, embeddings)
     names = {c["id"]: c["label"] for c in info}
     for paper, label in zip(papers, labels):
         paper["cluster"] = int(label) if label >= 0 else None
@@ -244,14 +278,15 @@ def run(conference_id: str, root: Path = ROOT, dims: int = 384) -> None:
     papers = json.loads((data_dir / "papers.json").read_text())
     projection = json.loads((data_dir / "projections" / f"{method}.json").read_text())
     xy = np.array([projection[p["id"]] for p in papers], dtype=float)
-    info = add_clusters(papers, xy, config.get("clusters"))
+    path = data_dir / "embeddings.bin"
+    embeddings = np.fromfile(path, dtype="<f4").reshape(len(papers), dims) if path.exists() else None
+    info = add_clusters(papers, xy, config.get("clusters"), embeddings)
     # Committed LLM names (pipeline/topic_names.py) and config overrides, when they still apply
     from pipeline.topic_names import apply_stored
 
     apply_stored(papers, info, data_dir, config)
-    embeddings = data_dir / "embeddings.bin"
-    if embeddings.exists():
-        add_topic_fit(papers, info, np.fromfile(embeddings, dtype="<f4").reshape(len(papers), dims))
+    if embeddings is not None:
+        add_topic_fit(papers, info, embeddings)
     else:
         print("no embeddings.bin: no topic fit (run pipeline.embed)")
     (data_dir / "papers.json").write_text(json.dumps(papers, ensure_ascii=False))

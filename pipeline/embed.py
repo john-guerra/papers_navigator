@@ -251,7 +251,7 @@ def run(
     # Topic clusters on the default projection (pipeline/clusters.py)
     info = keep_clusters(papers, matrix, data_dir) if kept else None
     if info is None:
-        info = add_clusters(papers, default, config.get("clusters"))
+        info = add_clusters(papers, default, config.get("clusters"), matrix)
         apply_stored(papers, info, data_dir, config)  # committed topic names (topic_names.py)
     else:
         print(
