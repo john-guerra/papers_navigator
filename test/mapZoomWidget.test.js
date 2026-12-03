@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  BrushableScatterPlot,
+  scatterSpec,
+} from "../src/widgets/brushableScatterPlot.js";
+
+// 20 × 20 papers on a 0..19 grid; the plot is 400 × 300 with 10 px scale padding, so the data
+// spans 380 × 280 px
+const grid = Array.from({ length: 400 }, (_, i) => ({
+  id: `p${i}`,
+  x: i % 20,
+  y: Math.floor(i / 20),
+}));
+const inner = { width: 380, height: 280 };
+
+const make = async (options = {}, data = grid) => {
+  const widget = await BrushableScatterPlot(data, {
+    renderer: "svg",
+    width: 400,
+    height: 300,
+    zoom: true,
+    ...options,
+  });
+  document.body.append(widget);
+  return widget;
+};
+const surface = (widget) => widget.querySelector(".marks");
+const pointer = (type, x, y, extra = {}) =>
+  new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+    pointerId: 1,
+    pointerType: "mouse",
+    button: 0,
+    ...extra,
+  });
+const drag = async (widget, [x0, y0], [x1, y1], extra = {}) => {
+  const el = surface(widget);
+  el.dispatchEvent(pointer("pointerdown", x0, y0, extra));
+  el.dispatchEvent(pointer("pointermove", (x0 + x1) / 2, (y0 + y1) / 2, extra));
+  el.dispatchEvent(pointer("pointermove", x1, y1, extra));
+  el.dispatchEvent(pointer("pointerup", x1, y1, extra));
+  await widget.zoom.idle();
+};
+const close = (a, b) => {
+  expect(a.x[0]).toBeCloseTo(b.x[0]);
+  expect(a.x[1]).toBeCloseTo(b.x[1]);
+  expect(a.y[0]).toBeCloseTo(b.y[0]);
+  expect(a.y[1]).toBeCloseTo(b.y[1]);
+};
+const extent = { x: [0, 19], y: [0, 19] };
+
+afterEach(() => document.body.replaceChildren());
+
+describe("map zoom (opt-in)", () => {
+  it("no zoom controller without the option", async () => {
+    const widget = await make({ zoom: false });
+    expect(widget.zoom).toBeUndefined();
+  });
+
+  it("starts at the whole extent, k 1", async () => {
+    const widget = await make();
+    close(widget.zoom.window(), extent);
+    expect(widget.zoom.k()).toBe(1);
+    close(widget.zoom.extent(), extent);
+  });
+
+  it("zoomBy(2) halves the window around the centre", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    close(widget.zoom.window(), { x: [4.75, 14.25], y: [4.75, 14.25] });
+    expect(widget.view.signal("zx0")).toBeCloseTo(4.75);
+    expect(widget.view.signal("zy1")).toBeCloseTo(14.25);
+    expect(widget.zoom.k()).toBeCloseTo(2);
+  });
+
+  it("reset returns to the extent and k 1", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(4);
+    await widget.zoom.reset();
+    close(widget.zoom.window(), extent);
+    expect(widget.zoom.k()).toBeCloseTo(1);
+  });
+
+  it("never zooms out past the whole map nor in past 20×", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(0.5);
+    expect(widget.zoom.k()).toBeCloseTo(1);
+    await widget.zoom.zoomBy(100);
+    expect(widget.zoom.k()).toBeCloseTo(20);
+  });
+
+  it("set(window) shows that window", async () => {
+    const widget = await make();
+    await widget.zoom.set({ x: [2, 6.75], y: [10, 14.75] });
+    close(widget.zoom.window(), { x: [2, 6.75], y: [10, 14.75] });
+  });
+
+  it("pans by drag", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const before = widget.zoom.window();
+    await drag(widget, [200, 150], [250, 150]);
+    const after = widget.zoom.window();
+    // 50 px at 2× over 380 px of a 19-unit extent
+    const shift = (50 / 2 / inner.width) * 19;
+    expect(after.x[0]).toBeCloseTo(before.x[0] - shift);
+    expect(after.y[0]).toBeCloseTo(before.y[0]);
+  });
+
+  it("a short press is a click, not a pan", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const before = widget.zoom.window();
+    await drag(widget, [200, 150], [203, 150]);
+    close(widget.zoom.window(), before);
+  });
+
+  it("a shift+drag doesn't pan (it brushes)", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const before = widget.zoom.window();
+    await drag(widget, [100, 100], [200, 200], { shiftKey: true });
+    close(widget.zoom.window(), before);
+  });
+
+  it("doesn't pan in select mode", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    widget.zoom.setSelectMode(true);
+    const before = widget.zoom.window();
+    await drag(widget, [100, 100], [200, 200]);
+    close(widget.zoom.window(), before);
+  });
+
+  it("the brush starts only with Shift or in select mode, never moves with a plain drag, and double-click doesn't clear it", () => {
+    const spec = scatterSpec(grid, { zoom: true });
+    const brush = [spec, ...(spec.layer ?? [])]
+      .flatMap((l) => l.params ?? [])
+      .find((p) => p.name === "drag").select;
+    expect(brush.on).toContain("event.shiftKey || selectMode");
+    expect(brush.translate).toContain("event.shiftKey || selectMode");
+    expect(brush.zoom).toBe(false);
+    expect(brush.clear).toBe(false);
+    const top = spec.params ?? [];
+    expect(top.find((p) => p.name === "selectMode")).toEqual({
+      name: "selectMode",
+      value: false,
+    });
+  });
+
+  it("keeps the brush on the same papers across zoom", async () => {
+    const widget = await make();
+    // drag_x / drag_y hold data units (drag_x_1 / drag_y_1 the pixels)
+    await widget.view
+      .signal("drag_x", [3, 8])
+      .signal("drag_y", [5, 12])
+      .runAsync();
+    const ids = () => widget.value.brushed.map((d) => d.id).sort();
+    const selected = ids();
+    expect(selected.length).toBe(6 * 8);
+    await widget.zoom.zoomBy(3);
+    expect(ids()).toEqual(selected);
+    await widget.zoom.reset();
+    expect(ids()).toEqual(selected);
+  });
+
+  it("a click on empty map space clears the brush", async () => {
+    const widget = await make();
+    const sx = widget.view.scale("x");
+    const sy = widget.view.scale("y");
+    // drag_x / drag_y hold data units (drag_x_1 / drag_y_1 the pixels)
+    await widget.view
+      .signal("drag_x", [3, 8])
+      .signal("drag_y", [5, 12])
+      .runAsync();
+    expect(widget.brush()).not.toBeNull();
+    // Between grid points: (0.5, 0.5) data units from the nearest
+    const [ox, oy] = widget.view.origin();
+    const el = surface(widget);
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        clientX: ox + sx(15.5),
+        clientY: oy + sy(15.5),
+      }),
+    );
+    await widget.zoom.idle();
+    expect(widget.brush()).toBeNull();
+  });
+
+  it("wheel without ctrl does nothing; with ctrl zooms", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    const wheel = (extra) =>
+      el.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 200,
+          clientY: 150,
+          deltaY: -100,
+          ...extra,
+        }),
+      );
+    wheel({});
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBe(1);
+    wheel({ ctrlKey: true });
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeGreaterThan(1);
+  });
+
+  it("zoom is ignored while animating", async () => {
+    const first = await make();
+    const moved = grid.map((d) => ({ ...d, x: d.x * 2 }));
+    const second = await make(
+      { from: first, animate: { duration: 10000 } },
+      moved,
+    );
+    await second.zoom.zoomBy(2);
+    expect(second.zoom.k()).toBe(1);
+    second.stop();
+  });
+
+  it("touch-action follows select mode", async () => {
+    const widget = await make();
+    expect(surface(widget).style.touchAction).toBe("pan-y");
+    widget.zoom.setSelectMode(true);
+    expect(surface(widget).style.touchAction).toBe("none");
+    expect(widget.view.signal("selectMode")).toBe(true);
+    widget.zoom.setSelectMode(false);
+    expect(surface(widget).style.touchAction).toBe("pan-y");
+  });
+
+  it("snapshot carries the window and a rebuild keeps it, unless resetZoom", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const window = widget.zoom.window();
+    expect(widget.snapshot().zoomWindow).toEqual(window);
+    const kept = await make({ from: widget });
+    close(kept.zoom.window(), window);
+    const reset = await make({ from: widget, resetZoom: true });
+    close(reset.zoom.window(), extent);
+  });
+
+  it("snapshot has no window at 1×", async () => {
+    const widget = await make();
+    expect(widget.snapshot().zoomWindow).toBeNull();
+  });
+
+  it("emits zoom events, the last one with gesture end", async () => {
+    const widget = await make();
+    const events = [];
+    widget.addEventListener("zoom", (e) => events.push(e.detail));
+    await widget.zoom.zoomBy(2);
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.at(-1).gesture).toBe("end");
+    expect(events.at(-1).k).toBeCloseTo(2);
+    close(events.at(-1).window, widget.zoom.window());
+  });
+});

@@ -14,6 +14,8 @@ import {
   token,
 } from "../lib/similarityScheme.js";
 import { estimateWidth, textBox } from "../lib/paperLabels.js";
+import { keepWindow } from "../lib/mapZoom.js";
+import { attachZoom } from "./mapZoom.js";
 import { nameSpot, similarityTerrain } from "../lib/placeQuery.js";
 import { bleedBox } from "../lib/bleedBox.js";
 import { quietCorner } from "../lib/quietCorner.js";
@@ -116,6 +118,10 @@ export function wrapLabel(text, max = 18) {
   if (line) lines.push(line);
   return lines;
 }
+
+/** The region brush's events when the map zooms: pointer drags with Shift or in select mode. */
+const BRUSH_EVENTS =
+  "[pointerdown[event.shiftKey || selectMode], window:pointerup] > window:pointermove!";
 
 /** Topic label line height in px (DESIGN.md: 1.1). */
 export const topicLineHeight = (fontSize) => Math.round(fontSize * 1.1);
@@ -299,6 +305,8 @@ export function scatterSpec(
     query = false,
     focus = false,
     matches = false,
+    zoom = false,
+    zoomWindow = null,
   } = {},
 ) {
   const categorical = color && colorType !== "quantitative";
@@ -377,8 +385,31 @@ export function scatterSpec(
   // layers (rings, topic labels, overlay cells) all sit inside the points' extent anyway.
   // The query marker (#100) sits inside it too (an average of drawn positions); its halo is clipped.
   const [xFixed, yFixed] = fixedDomains(data, x, y);
-  const xScale = { ...scale, ...(tween?.xScale ?? xFixed) };
-  const yScale = { ...scale, ...(tween?.yScale ?? yFixed) };
+  // Zoom (opt-in): the domains are the window the widget sets through zx0..zy1 (mapZoom.js), the
+  // tween's eased domains included (the widget sets those per frame too). selectMode: a plain
+  // drag selects a region instead of panning.
+  const zooming = zoom && xFixed.domain;
+  const start = transition
+    ? { x: transition.xDomain[0], y: transition.yDomain[0] }
+    : (zoomWindow ?? { x: xFixed.domain, y: yFixed.domain });
+  const zoomParams = zooming
+    ? [
+        { name: "zx0", value: start.x[0] },
+        { name: "zx1", value: start.x[1] },
+        { name: "zy0", value: start.y[0] },
+        { name: "zy1", value: start.y[1] },
+        { name: "selectMode", value: false },
+      ]
+    : [];
+  const zoomDomain = (lo, hi) => ({ domain: [{ expr: lo }, { expr: hi }] });
+  const xScale = {
+    ...scale,
+    ...(zooming ? zoomDomain("zx0", "zx1") : (tween?.xScale ?? xFixed)),
+  };
+  const yScale = {
+    ...scale,
+    ...(zooming ? zoomDomain("zy0", "zy1") : (tween?.yScale ?? yFixed)),
+  };
   const position = {
     x: { field: x, type: "quantitative", axis: null, scale: xScale },
     y: { field: y, type: "quantitative", axis: null, scale: yScale },
@@ -393,7 +424,20 @@ export function scatterSpec(
       ...(tween && { clip: true }),
     },
     params: [
-      { name: "drag", select: { type: "interval", encodings: ["x", "y"] } },
+      {
+        name: "drag",
+        select: zooming
+          ? {
+              type: "interval",
+              encodings: ["x", "y"],
+              // A plain drag pans (mapZoom.js); Shift + drag or Select region mode selects
+              on: BRUSH_EVENTS,
+              translate: BRUSH_EVENTS,
+              zoom: false,
+              clear: false,
+            }
+          : { type: "interval", encodings: ["x", "y"] },
+      },
       { name: "click", select: { type: "point", fields: [id], on: "click" } },
     ],
     encoding: {
@@ -619,6 +663,7 @@ export function scatterSpec(
             levelCut,
             ...matchParams,
             ...pickParams,
+            ...zoomParams,
             ...(tween?.params ?? []),
           ],
           layer: layers,
@@ -630,6 +675,7 @@ export function scatterSpec(
             levelCut,
             ...matchParams,
             ...pickParams,
+            ...zoomParams,
             ...(tween?.params ?? []),
           ],
         }),
@@ -1314,9 +1360,33 @@ export async function BrushableScatterPlot(data, options = {}) {
       duration: animate.duration,
       stageOf: animate.stageOf,
     });
+  // Zoom (opt-in, Explore): the window kept from the previous map, clamped to this one's extent
+  // (null = 1×); mid-animation the domains ease from what was on screen to it
+  const [xExtent, yExtent] = fixedDomains(data, x, y);
+  const zoomExtent =
+    options.zoom && xExtent.domain
+      ? { x: xExtent.domain, y: yExtent.domain }
+      : null;
+  const keptWindow =
+    zoomExtent && !options.resetZoom
+      ? keepWindow(previous?.zoomWindow ?? null, zoomExtent)
+      : null;
+  const zoomFrom =
+    zoomExtent && transition
+      ? (previous?.zoomWindow ?? {
+          x: transition.xDomain[0],
+          y: transition.yDomain[0],
+        })
+      : null;
+  const zoomTo = keptWindow ?? zoomExtent;
   // The tooltip follows the nearest point (attached below), not only exact hits on a dot
   const chart = await vegaSelected(
-    scatterSpec(data, { ...options, transition, tooltip: null }),
+    scatterSpec(data, {
+      ...options,
+      transition,
+      tooltip: null,
+      zoomWindow: zoomFrom ?? keptWindow,
+    }),
     {
       vegaConfig: {
         renderer,
@@ -1427,6 +1497,20 @@ export async function BrushableScatterPlot(data, options = {}) {
 
   // The tween: one signal update per frame; Vega recomputes positions and opacities
   let tm = transition ? 0 : Infinity;
+  // The `tm` signal, and with zoom the eased window (the spec's domains are the zoom params)
+  const tmSignals = (t) => {
+    chart.view.signal("tm", t);
+    if (zoomFrom) {
+      const xd = domainAt([zoomFrom.x, zoomTo.x], t, transition.total);
+      const yd = domainAt([zoomFrom.y, zoomTo.y], t, transition.total);
+      chart.view
+        .signal("zx0", xd[0])
+        .signal("zx1", xd[1])
+        .signal("zy0", yd[0])
+        .signal("zy1", yd[1]);
+    }
+    return chart.view;
+  };
   let frame = null;
   let resolveFinished;
   target.finished = new Promise((resolve) => (resolveFinished = resolve));
@@ -1445,7 +1529,7 @@ export async function BrushableScatterPlot(data, options = {}) {
     if (!transition || tm >= transition.total) return;
     if (frame != null) cancelFrame(frame);
     tm = transition.total;
-    await chart.view.signal("tm", tm).runAsync();
+    await tmSignals(tm).runAsync();
     settle();
   };
   if (transition) {
@@ -1456,7 +1540,7 @@ export async function BrushableScatterPlot(data, options = {}) {
       if (last != null) frameTimes.push(now - last);
       last = now;
       tm = Math.min(now - start, transition.total);
-      chart.view.signal("tm", tm).runAsync();
+      tmSignals(tm).runAsync();
       if (tm < transition.total) frame = nextFrame(tick);
       else {
         // Frame-to-frame times, for checking the 60 fps target (#82)
@@ -1480,6 +1564,25 @@ export async function BrushableScatterPlot(data, options = {}) {
       ? positionAt(transition.motion.get(d[id]), tm, transition.duration)
       : [d[x], d[y]];
 
+  if (zoomExtent) {
+    target.zoom = attachZoom(target, chart.view, {
+      surface: chart.querySelector(".marks"),
+      extent: zoomExtent,
+      initial: keptWindow,
+      moving: () => Boolean(transition) && tm < transition.total,
+      brush: () => target.brush(),
+      // drag_x / drag_y: data units; drag_x_1 / drag_y_1: pixels
+      clearBrush: () =>
+        chart.view
+          .signal("drag_x_1", [])
+          .signal("drag_y_1", [])
+          .signal("drag_x", [])
+          .signal("drag_y", [])
+          .runAsync(),
+      pointAt: (cx, cy, r) => target.pointAt(cx, cy, r),
+    });
+  }
+
   /** What is on screen, for the next widget to animate from (stops the motion). */
   target.snapshot = () => {
     target.stop();
@@ -1492,6 +1595,17 @@ export async function BrushableScatterPlot(data, options = {}) {
         : // The data extent (the scales' own domains include the pixel padding)
           [extent(data.map((d) => d[x])), extent(data.map((d) => d[y]))];
     return {
+      // The zoomed window (null at 1× or without zoom), kept by the next map
+      zoomWindow:
+        target.zoom && !(transition && tm < transition.total)
+          ? target.zoom.kept()
+          : // Mid-motion: the eased window, if either end of the motion was zoomed
+            zoomFrom && (previous?.zoomWindow || keptWindow)
+            ? {
+                x: domainAt([zoomFrom.x, zoomTo.x], tm, transition.total),
+                y: domainAt([zoomFrom.y, zoomTo.y], tm, transition.total),
+              }
+            : null,
       positions: new Map(data.map((d) => [d[id], drawnAt(d)])),
       rows: new Map(data.map((d) => [d[id], d])),
       xDomain: domains[0],

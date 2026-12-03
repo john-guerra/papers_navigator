@@ -1,0 +1,213 @@
+// Zoom and pan for the Explore map (docs/superpowers/specs/2026-12-03-map-zoom-design.md).
+// d3-zoom owns the transform (wheel with ⌘/Ctrl, trackpad pinch, two-finger touch, double-click);
+// a plain mouse/pen drag pans through our own pointer handler, because Vega cancels the mouse
+// events d3-zoom's drag needs. Each frame sets the zx0..zy1 params the spec binds to the scale
+// domains (lib/mapZoom.js turns the transform into a data window).
+import { select, zoom as d3zoom, zoomIdentity, zoomTransform } from "d3";
+import {
+  MAX_ZOOM,
+  transformFor,
+  windowFor,
+  zoomFilter,
+  zoomOf,
+} from "../lib/mapZoom.js";
+
+/** Movement (px) before a press becomes a pan; less is a click. */
+export const PAN_THRESHOLD = 4;
+
+/**
+ * Attaches zoom to a BrushableScatterPlot. `surface` is Vega's `.marks` element; `padding` the
+ * scales' pixel padding; `initial` the window to start at (null = the whole extent); `moving()`
+ * is true while a projection animation runs (gestures are ignored then); `brush()` / `clearBrush()`
+ * read and clear the region selection; `pointAt(clientX, clientY, radius)` finds a point.
+ * Fires `zoom` on `target` ({window, k, gesture: "move" | "end"}) after each applied frame.
+ */
+export function attachZoom(
+  target,
+  view,
+  {
+    surface,
+    extent,
+    padding = 10,
+    initial = null,
+    moving = () => false,
+    brush = () => null,
+    clearBrush = () => {},
+    pointAt = () => null,
+  },
+) {
+  let selectMode = false;
+  // Inner plot (where the extent is drawn) in the surface's coordinates
+  const [ox, oy] = view.origin();
+  const o = { x: ox + padding, y: oy + padding };
+  const size = {
+    width: view.width() - 2 * padding,
+    height: view.height() - 2 * padding,
+  };
+  const box = [
+    [o.x, o.y],
+    [o.x + size.width, o.y + size.height],
+  ];
+  // d3's transform is in surface pixels; ours (lib/mapZoom.js) in inner-plot pixels
+  const toInner = (t) => ({
+    k: t.k,
+    x: t.x + (t.k - 1) * o.x,
+    y: t.y + (t.k - 1) * o.y,
+  });
+  const fromInner = ({ k, x, y }) =>
+    zoomIdentity.translate(x - (k - 1) * o.x, y - (k - 1) * o.y).scale(k);
+  const windowOf = (t) => windowFor(toInner(t), extent, size);
+
+  const node = surface;
+  const selection = select(node);
+  const behavior = d3zoom()
+    .extent(box)
+    .translateExtent(box)
+    .scaleExtent([1, MAX_ZOOM])
+    .filter((event) => !moving() && zoomFilter(event, { selectMode }));
+  selection.call(behavior);
+  // Our own initial transform, without events (the spec already starts at this window)
+  node.__zoom = initial
+    ? fromInner(transformFor(initial, extent, size))
+    : zoomIdentity;
+  // One finger scrolls the page (d3-zoom would take every touch)
+  node.style.touchAction = "pan-y";
+  node.style.cursor = "grab";
+
+  // Frames: the latest transform is applied once Vega is free; "end" wins over "move"
+  let pending = null;
+  let running = Promise.resolve();
+  let busy = false;
+  const apply = async () => {
+    busy = true;
+    while (pending) {
+      const gesture = pending;
+      pending = null;
+      const t = zoomTransform(node);
+      const w = windowOf(t);
+      await view
+        .signal("zx0", w.x[0])
+        .signal("zx1", w.x[1])
+        .signal("zy0", w.y[0])
+        .signal("zy1", w.y[1])
+        .runAsync();
+      target.dispatchEvent(
+        new CustomEvent("zoom", { detail: { window: w, k: t.k, gesture } }),
+      );
+    }
+    busy = false;
+  };
+  const schedule = (gesture) => {
+    if (pending !== "end") pending = gesture;
+    if (!busy) running = apply();
+  };
+  behavior.on("zoom", () => schedule("move")).on("end", () => schedule("end"));
+
+  // Drag to pan (mouse, pen)
+  let press = null;
+  let panned = false;
+  const onMove = (event) => {
+    if (!press) return;
+    const dx = event.clientX - press.last[0];
+    const dy = event.clientY - press.last[1];
+    if (!panned) {
+      const far = Math.hypot(
+        event.clientX - press.start[0],
+        event.clientY - press.start[1],
+      );
+      if (far < PAN_THRESHOLD) return;
+      panned = true;
+      node.style.cursor = "grabbing";
+    }
+    press.last = [event.clientX, event.clientY];
+    const t = zoomTransform(node);
+    node.__zoom = behavior.constrain()(
+      t.translate(dx / t.k, dy / t.k),
+      box,
+      box,
+    );
+    schedule("move");
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove, true);
+    window.removeEventListener("pointerup", onUp, true);
+    window.removeEventListener("pointercancel", onUp, true);
+    node.style.cursor = "grab";
+    if (press && panned) schedule("end");
+    press = null;
+  };
+  node.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (
+        event.pointerType === "touch" ||
+        event.button !== 0 ||
+        event.shiftKey ||
+        selectMode ||
+        moving()
+      )
+        return;
+      press = {
+        start: [event.clientX, event.clientY],
+        last: [event.clientX, event.clientY],
+      };
+      panned = false;
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", onUp, true);
+      window.addEventListener("pointercancel", onUp, true);
+    },
+    true,
+  );
+  // After a pan, the click it ends with isn't a click; a plain click on empty map space clears
+  // the region selection (the brush no longer clears itself: Shift/select mode start it)
+  node.addEventListener(
+    "click",
+    (event) => {
+      if (panned) {
+        panned = false;
+        event.stopPropagation();
+        event.preventDefault();
+        return;
+      }
+      if (
+        !event.shiftKey &&
+        !selectMode &&
+        brush() &&
+        !pointAt(event.clientX, event.clientY, 6)
+      )
+        clearBrush();
+    },
+    true,
+  );
+
+  const idle = () => running;
+  const transformTo = (t) => {
+    if (moving()) return idle();
+    selection.call(behavior.transform, t);
+    return idle();
+  };
+  return {
+    window: () => windowOf(zoomTransform(node)),
+    extent: () => extent,
+    k: () => zoomTransform(node).k,
+    zoomBy(factor) {
+      if (moving()) return idle();
+      selection.call(behavior.scaleBy, factor);
+      return idle();
+    },
+    reset: () => transformTo(zoomIdentity),
+    set: (w) => transformTo(fromInner(transformFor(w, extent, size))),
+    /** The window to keep when the map is rebuilt: null at 1×. */
+    kept() {
+      const w = windowOf(zoomTransform(node));
+      return zoomOf(w, extent) > 1.001 ? w : null;
+    },
+    setSelectMode(on) {
+      selectMode = Boolean(on);
+      node.style.touchAction = selectMode ? "none" : "pan-y";
+      node.style.cursor = selectMode ? "crosshair" : "grab";
+      view.signal("selectMode", selectMode).runAsync();
+    },
+    idle,
+  };
+}
