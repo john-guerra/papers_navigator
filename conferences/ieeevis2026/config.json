@@ -81,6 +81,7 @@
     "workshop": "Workshop Paper"
   },
   "defaultQuery": "Data literacy",
+  "ogQuery": "visualizing uncertainty in forecasts",
   "exampleQueries": [
     "Data literacy",
     "Volume rendering",

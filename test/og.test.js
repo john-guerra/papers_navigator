@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ogCrops, ogHtml } from "../scripts/og.js";
+import { cardQuery, ogCrops, ogHtml, parseOgArgs } from "../scripts/og.js";
 
 // Element boxes (CSS px) measured on the live Explore page at 1280×900 after a search (#197)
 const boxes = {
@@ -57,5 +57,32 @@ describe("og card (#197)", () => {
         fontsCss: "",
       }),
     ).not.toContain("<b>");
+  });
+
+  it("prints the count with a thousands separator", () => {
+    const html = ogHtml({
+      name: "CHI 2026",
+      place: "Barcelona",
+      count: 2773,
+      url: "https://johnguerra.co/viz/papersNavigator/chi2026/",
+      screenshot: "explore.png",
+      crops: ogCrops(boxes),
+      fontsCss: "fonts.css",
+    });
+    expect(html).toContain("All 2,773 papers");
+  });
+});
+
+describe("og card command line", () => {
+  it("takes the site and the query from the command line", () => {
+    expect(
+      parseOgArgs(["--site", "http://localhost:8080/", "older adults"]),
+    ).toEqual({ site: "http://localhost:8080/", query: "older adults" });
+    expect(parseOgArgs([])).toEqual({});
+  });
+  it("picks the card's search: argument, then ogQuery, then defaultQuery", () => {
+    expect(cardQuery({ ogQuery: "a", defaultQuery: "b" }, "c")).toBe("c");
+    expect(cardQuery({ ogQuery: "a", defaultQuery: "b" })).toBe("a");
+    expect(cardQuery({ defaultQuery: "b" })).toBe("b");
   });
 });

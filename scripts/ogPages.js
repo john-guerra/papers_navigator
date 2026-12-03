@@ -2,15 +2,19 @@
 // Researchers and About, each a 1200×630 card in the same style (the page's name and pitch on the
 // left, a screenshot of the deployed page on the right; phones for My Papers and Live). The
 // browser starts empty, with a sample schedule (one paper per session on the conference's third
-// day) and Live's clock set into that day, so no one's data is in the cards.
+// day, of config defaultTypes) and Live's clock set 40 minutes into that day's first session, so
+// no one's data is in the cards. Shoots the deployed site, or a local build with --site:
+//   CONFERENCE=<id> npm run build && python3 -m http.server -d dist 8080
+//   CONFERENCE=<id> node scripts/ogPages.js --site http://localhost:8080/ [page …]
 // Needs Playwright and Google Chrome (not dependencies of the site):
-//   npm i --no-save playwright && node scripts/ogPages.js [page …]
+//   npm i --no-save playwright && node scripts/ogPages.js [--site <url>] [page …]
 // Writes src/<config.pageImages[path]>; commit them and deploy. Rename a card in config.json when
 // it changes, so platforms that cache cards by URL fetch the new one.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { conferenceDir, loadConferenceConfig } from "../src/lib/conference.js";
 import { dayKey } from "../src/lib/time.js";
 import { escape } from "./og.js";
@@ -90,14 +94,45 @@ h1{font:500 84px/.98 Newsreader,serif;letter-spacing:-.5px;margin:22px 0 30px}
 ${shot}`;
 }
 
-/** One paper per session on the conference's third day (talks with a time), at most 8. */
-export function samplePapers(papers, day, tz) {
+/** `[--site <url>] [page …]` → `{site?, pages}`. */
+export function parsePagesArgs(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { site: { type: "string" } },
+    allowPositionals: true,
+  });
+  return { ...(values.site ? { site: values.site } : {}), pages: positionals };
+}
+
+/** Live's clock for the card: 40 minutes into `day`'s first session of `types` (conference tz). */
+export function liveCardTime(papers, day, tz, types) {
+  const starts = papers
+    .filter(
+      (p) =>
+        types.includes(p.type) &&
+        p.sessionStart &&
+        dayKey(new Date(p.sessionStart), tz) === day,
+    )
+    .map((p) => new Date(p.sessionStart).getTime());
+  if (!starts.length)
+    throw new Error(`no session of ${types.join(", ")} on ${day}`);
+  return new Date(Math.min(...starts) + 40 * 60_000);
+}
+
+/** The sample schedule's "added on": noon UTC the day before the conference. */
+export function addedOnDate(days) {
+  const d = new Date(`${days[0]}T12:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString();
+}
+
+/** One paper per session of `types` on the conference's third day (talks with a time), at most 8. */
+export function samplePapers(papers, day, tz, types) {
   const seen = new Set();
   const picked = [];
   for (const p of papers) {
     if (!p.start || dayKey(new Date(p.start), tz) !== day) continue;
-    if (!["full", "short", "tvcg"].includes(p.type) || seen.has(p.sessionId))
-      continue;
+    if (!types.includes(p.type) || seen.has(p.sessionId)) continue;
     seen.add(p.sessionId);
     picked.push(p.id);
     if (picked.length === 8) break;
@@ -105,7 +140,14 @@ export function samplePapers(papers, day, tz) {
   return picked;
 }
 
-async function capture(chromium, config, page, ids, dir) {
+async function capture(
+  chromium,
+  config,
+  page,
+  ids,
+  dir,
+  { site, at, addedOn },
+) {
   const spec = PAGES[page];
   const browser = await chromium.launch({
     channel: "chrome",
@@ -117,11 +159,10 @@ async function capture(chromium, config, page, ids, dir) {
       deviceScaleFactor: 2,
     });
     const tab = await context.newPage();
-    const day = config.days[2];
     await tab.addInitScript(
-      ({ id, ids, day, tz }) => {
+      ({ id, ids, tz, atIso, addedOn }) => {
         try {
-          const at = new Date(`${day}T15:40:00Z`); // 10:40 in the morning, US/Eastern
+          const at = new Date(atIso);
           const today = new Intl.DateTimeFormat("en-CA", {
             timeZone: tz,
           }).format(new Date());
@@ -132,7 +173,7 @@ async function capture(chromium, config, page, ids, dir) {
               ids.map((paper) => ({
                 id: paper,
                 reason: "★ Added by hand",
-                addedOn: "2026-11-01T12:00:00.000Z",
+                addedOn,
               })),
             ),
           );
@@ -144,9 +185,15 @@ async function capture(chromium, config, page, ids, dir) {
           // the card shows an empty page
         }
       },
-      { id: config.id, ids, day, tz: config.timezone },
+      {
+        id: config.id,
+        ids,
+        tz: config.timezone,
+        atIso: at.toISOString(),
+        addedOn,
+      },
     );
-    await tab.goto(new URL(spec.file, config.siteUrl).href, {
+    await tab.goto(new URL(spec.file, site).href, {
       waitUntil: "load",
       timeout: 60000,
     });
@@ -163,7 +210,8 @@ async function capture(chromium, config, page, ids, dir) {
   }
 }
 
-async function main(only = []) {
+async function main(argv = []) {
+  const { site, pages: only } = parsePagesArgs(argv);
   const { chromium } = await import("playwright").catch(() => {
     throw new Error("Playwright is missing: npm i --no-save playwright");
   });
@@ -171,7 +219,14 @@ async function main(only = []) {
   const papers = JSON.parse(
     await readFile(`${conferenceDir(config.id)}data/papers.json`, "utf-8"),
   );
-  const ids = samplePapers(papers, config.days[2], config.timezone);
+  const day = config.days[2];
+  const types = config.defaultTypes ?? [];
+  const ids = samplePapers(papers, day, config.timezone, types);
+  const shot = {
+    site: site ?? config.siteUrl,
+    at: liveCardTime(papers, day, config.timezone, types),
+    addedOn: addedOnDate(config.days),
+  };
   const dir = await mkdtemp(join(tmpdir(), "og-pages-"));
   const fontsCss = pathToFileURL(
     fileURLToPath(new URL("../src/fonts/fonts.css", import.meta.url)),
@@ -181,7 +236,7 @@ async function main(only = []) {
       continue;
     const name = config.pageImages?.[page];
     if (!name) throw new Error(`config.json has no pageImages["${page}"]`);
-    const screenshot = await capture(chromium, config, page, ids, dir);
+    const screenshot = await capture(chromium, config, page, ids, dir, shot);
     const spec = PAGES[page];
     const html = pageCardHtml({
       name: config.name,
