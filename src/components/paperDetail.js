@@ -164,6 +164,32 @@ export function renderPaperDetail(
   return el;
 }
 
+const TOPIC_FIT_HINT =
+  "How well it fits the topic, by meaning: 100% is as close as the topic's most typical papers, 0% as close as an average paper of the program";
+const CLOSEST_TOPIC_HINT =
+  "This paper is in no topic group on the map; this is the topic it is closest to by meaning";
+
+/** "86%" next to a topic chip. */
+const fitBadge = (t) =>
+  t?.fit == null
+    ? ""
+    : html` <span class="paper-detail-topic-fit" title=${TOPIC_FIT_HINT}
+        >${t.fit}%</span
+      >`;
+
+/** The paper's topic with its fit, then the other topics it is close to (pipeline topicFit). */
+function topicPart(paper) {
+  const [own, ...others] = paper.topicFit ?? [];
+  const closest = paper.topicSource === "nearest";
+  return html`<span
+      class="paper-detail-topics-label"
+      title=${closest ? CLOSEST_TOPIC_HINT : INFERRED_TOPIC_HINT}
+      >${closest ? "Closest topic" : "Inferred topic"}</span
+    >
+    ${filterChip("topics", paper.clusterLabel)}${fitBadge(own)}
+    ${others.length ? html`<span class="paper-detail-topics-label">Also close to</span> ${others.map((t) => html`${filterChip("topics", t.label)}${fitBadge(t)} `)}` : ""}`;
+}
+
 /** Keyword chips shown before "Show all n" (a few papers list 40+). */
 const KEYWORDS_SHOWN = 10;
 
@@ -178,7 +204,7 @@ function topicsLine(paper) {
         </button>`
       : "";
   const line = html`<p class="paper-detail-topics">
-    ${paper.clusterLabel ? html`<span class="paper-detail-topics-label" title=${INFERRED_TOPIC_HINT}>Inferred topic</span> ${filterChip("topics", paper.clusterLabel)}` : ""}
+    ${paper.clusterLabel ? topicPart(paper) : ""}
     ${keywords.length ? html`<span class="paper-detail-topics-label">Keywords</span> ${keywords.slice(0, KEYWORDS_SHOWN).map((k) => filterChip("keywords", k))}` : ""}
     ${more}
   </p>`;

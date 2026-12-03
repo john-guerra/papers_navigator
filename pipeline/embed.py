@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from pipeline.clusters import add_clusters, report, write_clusters
+from pipeline.clusters import add_clusters, add_topic_fit, report, write_clusters
 from pipeline.normalize import unify_keywords
 from pipeline.topic_names import apply_stored
 from pipeline.short_labels import add_short_labels, read_store, write_atomic, write_meta
@@ -258,6 +258,8 @@ def run(
             "clusters: kept the last run's topics (layout kept); after editing config clusters "
             "(stopWords, sizes) or titles, run `python -m pipeline.clusters` to recompute them"
         )
+    # Each paper's fit to every topic, by meaning; unclustered papers get the closest topic
+    add_topic_fit(papers, info, matrix)
     # Short labels (pipeline/short_labels.py): committed LLM labels (shortLabels.json), the cache,
     # keyphrases; no LLM calls (papers it doesn't know are reported)
     short_meta = None

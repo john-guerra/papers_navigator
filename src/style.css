@@ -549,6 +549,13 @@ a.chip-link[href]:hover {
   margin-left: var(--spacing-sm);
 }
 
+/* A topic's fit next to its chip ("86%"): pipeline topicFit */
+.paper-detail-topic-fit {
+  color: var(--color-on-surface-muted);
+  font: var(--typography-meta);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Counts */
 .badge,
 .badge-my-papers {

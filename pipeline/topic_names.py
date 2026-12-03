@@ -16,6 +16,7 @@ import json
 import re
 from pathlib import Path
 
+from pipeline.clusters import relabel
 from pipeline.short_labels import DEFAULTS as LLM_DEFAULTS
 from pipeline.short_labels import LMStudioClient, write_atomic
 
@@ -96,10 +97,7 @@ def name_topics(papers, info, client=None, store=None, conference="the conferenc
         used.add(topic["label"].lower())
         if entry:
             names[key] = {**entry, "autoLabel": auto}
-    labels = {t["id"]: t["label"] for t in info}
-    for paper in papers:
-        if paper.get("cluster") is not None:
-            paper["clusterLabel"] = labels.get(paper["cluster"], paper.get("clusterLabel"))
+    relabel(papers, info)
     return {
         "model": getattr(client, "model", None) or (store or {}).get("model"),
         "promptVersion": PROMPT_VERSION,

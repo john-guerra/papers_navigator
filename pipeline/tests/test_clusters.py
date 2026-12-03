@@ -186,3 +186,21 @@ def test_run_reapplies_committed_topic_names(tmp_path):
     assert info[0]["label"] == "Graph layouts" and info[0]["autoLabel"] != "Graph layouts"
     papers = json.loads((conf / "data" / "papers.json").read_text())
     assert {p["clusterLabel"] for p in papers if p["cluster"] == 0} == {"Graph layouts"}
+
+
+def test_run_adds_topic_fit_when_the_embeddings_are_there(tmp_path):
+    conf = make_conference(tmp_path)
+    rng = np.random.default_rng(1)
+    emb = np.vstack([rng.normal(c, 0.1, (5, 8)) for c in (0, 3, 6)]).astype("<f4")
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    emb.tofile(conf / "data" / "embeddings.bin")
+    clusters.run("testconf", root=tmp_path, dims=8)
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    assert all(p["topicFit"][0]["label"] == p["clusterLabel"] for p in papers)
+
+
+def test_run_without_embeddings_still_clusters(tmp_path):
+    conf = make_conference(tmp_path)
+    clusters.run("testconf", root=tmp_path)
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    assert all("topicFit" not in p for p in papers)

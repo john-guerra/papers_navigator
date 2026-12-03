@@ -189,6 +189,58 @@ describe("paper details: topic and keywords (#154)", () => {
     expect(links[1].getAttribute("href")).toBe("./#q=&type=&kw=Color");
   });
 
+  it("shows how well the paper fits its topic and the other topics it is close to", () => {
+    const el = renderPaperDetail(
+      {
+        id: "a",
+        title: "Paper a",
+        authors: [],
+        clusterLabel: "Dementia care",
+        topicSource: "map",
+        topicFit: [
+          { id: 3, label: "Dementia care", fit: 86 },
+          { id: 5, label: "Older adults", fit: 41 },
+          { id: 1, label: "Caregiving", fit: 27 },
+        ],
+      },
+      { inMyPapers: () => false, onToggle: () => {} },
+    );
+    const line = el.querySelector(".paper-detail-topics");
+    const chips = [...line.querySelectorAll("a.chip")].map((a) =>
+      a.textContent.trim(),
+    );
+    expect(chips).toEqual(["Dementia care", "Older adults", "Caregiving"]);
+    const fits = [...line.querySelectorAll(".paper-detail-topic-fit")].map(
+      (s) => s.textContent,
+    );
+    expect(fits).toEqual(["86%", "41%", "27%"]);
+    expect(line.textContent).toMatch(/Also close to/);
+    expect(line.querySelector(".paper-detail-topic-fit").title).toMatch(
+      /most typical papers/,
+    );
+    expect(line.querySelector(".paper-detail-topics-label").textContent).toBe(
+      "Inferred topic",
+    );
+  });
+
+  it("says when the topic is only the closest one (the paper is in no group on the map)", () => {
+    const el = renderPaperDetail(
+      {
+        id: "a",
+        title: "Paper a",
+        authors: [],
+        clusterLabel: "Haptics",
+        topicSource: "nearest",
+        topicFit: [{ id: 2, label: "Haptics", fit: 38 }],
+      },
+      { inMyPapers: () => false, onToggle: () => {} },
+    );
+    const label = el.querySelector(".paper-detail-topics-label");
+    expect(label.textContent).toBe("Closest topic");
+    expect(label.title).toMatch(/no topic group on the map/i);
+    expect(el.textContent).not.toMatch(/Also close to/);
+  });
+
   it("has no topics line without a topic or keywords", () => {
     const el = renderPaperDetail(
       { id: "a", title: "Paper a", authors: [] },

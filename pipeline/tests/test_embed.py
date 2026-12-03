@@ -397,9 +397,13 @@ def test_a_kept_layout_keeps_the_topics_and_new_papers_join_their_neighbours_top
     embed.run("testconf", root=tmp_path, encoder=lambda t: np.asarray([*vectors, new_vector]),
               reducers={"a": lambda m: np.full((len(m), 2), 99.0)})
     out = {p["id"]: p for p in json.loads((data / "papers.json").read_text())}
-    assert [(out[p["id"]]["cluster"], out[p["id"]]["clusterLabel"]) for p in previous] == [
-        (p["cluster"], p["clusterLabel"]) for p in previous
+    # Map groups are kept; unclustered papers stay off them but get their closest topic's name
+    assert [out[p["id"]]["cluster"] for p in previous] == [p["cluster"] for p in previous]
+    assert [out[p["id"]]["clusterLabel"] for p in previous if p["cluster"] is not None] == [
+        p["clusterLabel"] for p in previous if p["cluster"] is not None
     ]
+    unclustered = [out[p["id"]] for p in previous if p["cluster"] is None]
+    assert all(q["topicSource"] == "nearest" and q["clusterLabel"] in {"Alpha", "Beta"} for q in unclustered)
     assert (out["new"]["cluster"], out["new"]["clusterLabel"]) == (0, "Alpha")
     assert json.loads((data / "clusters.json").read_text()) == [
         {"id": 0, "label": "Alpha", "size": 16, "terms": ["a"]},

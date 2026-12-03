@@ -189,11 +189,54 @@ def add_clusters(papers, xy, options=None) -> list[dict]:
     return info
 
 
+OTHER_TOPIC_MIN_FIT = 25  # other topics a paper is close to, listed from this fit (%) up
+MAX_TOPICS = 3
+
+
+def add_topic_fit(papers, info, embeddings) -> None:
+    """How well each paper fits each topic, by meaning (the 384-d embeddings, not the map):
+    cosine to the topic's centre, rescaled so 0% is a typical paper of the program (the median)
+    and 100% the topic's most typical papers (its 90th percentile). Sets `topicFit` (its topic
+    first, then up to 2 others from OTHER_TOPIC_MIN_FIT), `topicSource` ("map": its map group;
+    "nearest": unclustered, the topic it fits best) and `clusterLabel`. `cluster` stays the map
+    group, so map labels sit on the map's clumps."""
+    if not info:
+        return
+    emb = np.asarray(embeddings, dtype=float)
+    labels = np.array([-1 if p.get("cluster") is None else p["cluster"] for p in papers])
+    ids = [t["id"] for t in info]
+    centres = np.stack([emb[labels == c].mean(axis=0) for c in ids])
+    centres /= np.linalg.norm(centres, axis=1, keepdims=True)
+    sims = emb @ centres.T
+    floor = np.median(sims, axis=0)
+    typical = np.array([np.percentile(sims[labels == c, j], 90) for j, c in enumerate(ids)])
+    fit = np.clip((sims - floor) / np.maximum(typical - floor, 1e-9), 0, 1) * 100
+    for i, paper in enumerate(papers):
+        order = list(np.argsort(-fit[i], kind="stable"))
+        own = ids.index(paper["cluster"]) if paper.get("cluster") is not None else order[0]
+        others = [j for j in order if j != own and fit[i, j] >= OTHER_TOPIC_MIN_FIT][: MAX_TOPICS - 1]
+        paper["topicFit"] = [{"id": ids[j], "fit": int(round(fit[i, j]))} for j in [own, *others]]
+        paper["topicSource"] = "map" if paper.get("cluster") is not None else "nearest"
+    relabel(papers, info)
+
+
+def relabel(papers, info) -> None:
+    """Topic names into `clusterLabel` and `topicFit` (after naming or renaming topics)."""
+    names = {t["id"]: t["label"] for t in info}
+    for paper in papers:
+        if paper.get("topicFit"):
+            for t in paper["topicFit"]:
+                t["label"] = names.get(t["id"])
+            paper["clusterLabel"] = paper["topicFit"][0]["label"]
+        elif paper.get("cluster") is not None:
+            paper["clusterLabel"] = names.get(paper["cluster"])
+
+
 def write_clusters(info, data_dir: Path) -> None:
     (Path(data_dir) / "clusters.json").write_text(json.dumps(info, ensure_ascii=False))
 
 
-def run(conference_id: str, root: Path = ROOT) -> None:
+def run(conference_id: str, root: Path = ROOT, dims: int = 384) -> None:
     conf_dir = Path(root) / "conferences" / conference_id
     config = json.loads((conf_dir / "config.json").read_text())
     data_dir = conf_dir / "data"
@@ -206,6 +249,11 @@ def run(conference_id: str, root: Path = ROOT) -> None:
     from pipeline.topic_names import apply_stored
 
     apply_stored(papers, info, data_dir, config)
+    embeddings = data_dir / "embeddings.bin"
+    if embeddings.exists():
+        add_topic_fit(papers, info, np.fromfile(embeddings, dtype="<f4").reshape(len(papers), dims))
+    else:
+        print("no embeddings.bin: no topic fit (run pipeline.embed)")
     (data_dir / "papers.json").write_text(json.dumps(papers, ensure_ascii=False))
     write_clusters(info, data_dir)
     report(papers, info)
