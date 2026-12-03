@@ -3,6 +3,7 @@ import {
   applyFilters,
   facetValues,
   filterAccessor,
+  hasFacetValues,
 } from "../src/lib/filters.js";
 
 const papers = [
@@ -135,5 +136,15 @@ describe("Day and Award facets (#199)", () => {
   it("exposes accessors for the facet strip", () => {
     expect(filterAccessor("days")(dated[0])).toEqual(["2026-11-10"]);
     expect(filterAccessor("awards")(dated[1])).toEqual([]);
+  });
+});
+
+describe("hasFacetValues", () => {
+  it("tells whether any paper has values for a facet", () => {
+    expect(hasFacetValues([{ keywords: [] }, {}], "keywords")).toBe(false);
+    expect(
+      hasFacetValues([{ keywords: [] }, { keywords: ["VR"] }], "keywords"),
+    ).toBe(true);
+    expect(hasFacetValues([{ clusterLabel: "Agents" }], "topics")).toBe(true);
   });
 });

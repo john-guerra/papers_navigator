@@ -86,6 +86,8 @@ export function advancedPanel({
   format = (name) => name,
   clusterDefaults = {},
   seed = 42,
+  // No keywords (CHI): live clusters are numbered, and the note says so
+  hasKeywords = true,
 }) {
   const live = {};
   let liveSnapshot = {};
@@ -405,8 +407,12 @@ export function advancedPanel({
         <h4>Re-cluster the map</h4>
         <p class="advanced-note">
           Groups the papers on the projection shown on the map; adds “Cluster
-          (live)” to Color by. Names are each cluster's most distinctive author
-          keywords.
+          (live)” to Color by.
+          ${
+            hasKeywords
+              ? "Names are each cluster's most distinctive author keywords."
+              : "Clusters are numbered: this program lists no keywords to name them by."
+          }
         </p>
         <div class="advanced-fields">
           <label>Algorithm${algorithmSelect}</label>

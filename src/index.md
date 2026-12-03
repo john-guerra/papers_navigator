@@ -31,7 +31,7 @@ import { animationControl } from "./components/animationControl.js";
 import { createNeighbourIndex, createNeighbourSettings, shouldUnpinOnEscape } from "./lib/neighbours.js";
 import { createLazyEmbeddings } from "./lib/lazyEmbeddings.js";
 import { neighboursControl, neighboursPanel } from "./components/neighbours.js";
-import { applyFilters, filterAccessor, typeNames } from "./lib/filters.js";
+import { applyFilters, filterAccessor, hasFacetValues, typeNames } from "./lib/filters.js";
 import { clusterLabels } from "./lib/clusters.js";
 import { facetStrip } from "./widgets/facetStrip.js";
 import { BrushableScatterPlot, topCategories } from "./widgets/brushableScatterPlot.js";
@@ -108,7 +108,9 @@ const research = Generators.input(researchStore);
 const researchVectorCache = createVectorCache(conference.id);
 const typeLabels = typeNames(papers, conference.typeNames);
 // Topic clusters (#25) exist only if the pipeline computed them for this conference
-const hasTopics = papers.some((p) => p.clusterLabel);
+const hasTopics = hasFacetValues(papers, "topics");
+// No Keyword facet for a program without keywords (CHI 2026)
+const hasKeywords = hasFacetValues(papers, "keywords");
 // The view (search, filters, options) lives in the URL (#92): read once here, kept in step below
 const { start: urlStart, explicitQuery, sync: urlSync } = startExploreUrl({ papers, conference, typeLabels, hasTopics });
 invalidation.then(urlSync.stop);
@@ -417,7 +419,7 @@ const facetsInput = facetStrip(papers, {
     facet("awards", "Award", { format: awardLabel, search: false, sort: (a, b) => awardOrder.indexOf(a.value) - awardOrder.indexOf(b.value) }),
     facet("authors", "Author"),
     facet("affiliations", "Institution"),
-    facet("keywords", "Keyword"),
+    ...(hasKeywords ? [facet("keywords", "Keyword")] : []),
     ...(hasTopics ? [facet("topics", "Topic")] : []),
     facet("sessions", "Session"),
   ],
@@ -548,6 +550,7 @@ advancedDr.addEventListener("toggle", async () => {
     currentProjection: () => mapState.projection,
     format: formatProjection,
     clusterDefaults: conference.clusters,
+    hasKeywords,
   });
   panel.addEventListener("input", () => setLive(panel.value));
   mapState.panel = panel;

@@ -33,6 +33,12 @@ export function filterAccessor(name) {
   return ACCESSORS[FILTER_FACETS[name]];
 }
 
+/** Whether any paper has a value for a filter option (e.g. "keywords"): CHI has no keywords. */
+export function hasFacetValues(papers, name) {
+  const values = filterAccessor(name);
+  return papers.some((paper) => values(paper).length > 0);
+}
+
 export function facetValues(papers, key) {
   const counts = new Map();
   for (const paper of papers) {
