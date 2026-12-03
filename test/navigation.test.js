@@ -28,17 +28,16 @@ const headScripts = () =>
  * runs the head's "current page" script. */
 function loadHeaderAt(path) {
   page(path);
-  document.body.innerHTML = config.header.replace(
-    /href="\.\/(\w[\w-]*)"/g,
-    'href="./$1.html"',
-  );
+  document.body.innerHTML = config
+    .header({ path })
+    .replace(/href="\.\/(\w[\w-]*)"/g, 'href="./$1.html"');
   window.eval(headScripts().find((code) => code.includes("aria-current")));
 }
 
 describe("navigation (DESIGN.md → Nav bar, #110)", () => {
   it("has a bottom tab bar with the same pages as the top nav, and no ☰ menu", () => {
     page();
-    document.body.innerHTML = config.header;
+    document.body.innerHTML = config.header({ path: "/" });
     const hrefs = (selector) =>
       [...document.querySelectorAll(selector)].map((a) =>
         a.getAttribute("href"),
@@ -110,5 +109,39 @@ describe("navigation (DESIGN.md → Nav bar, #110)", () => {
     value = [];
     store.dispatchEvent(new window.Event("input"));
     expect(badges[1].textContent).toBe("3");
+  });
+});
+
+describe("conference switcher in the header", () => {
+  it("names the conference in the brand, on every page", () => {
+    for (const path of ["/", "/live"]) {
+      page(path);
+      document.body.innerHTML = config.header({ path });
+      expect(document.querySelector(".navbar-brand").textContent).toMatch(
+        / Papers$/,
+      );
+    }
+  });
+});
+
+describe("conference switcher menu", () => {
+  it("closes on Escape and on a click outside it, not on a click inside", () => {
+    page("/live");
+    document.body.innerHTML = `<details class="conference-switch" open><summary>CHI 2026 Papers</summary><ul class="conference-switch-menu"><li><a>IEEE VIS 2026</a></li></ul></details><main>page</main>`;
+    window.eval(headScripts().find((code) => code.includes("aria-current")));
+    const menu = document.querySelector(".conference-switch");
+    menu
+      .querySelector("ul")
+      .dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(menu.open).toBe(true);
+    document
+      .querySelector("main")
+      .dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape" }),
+    );
+    expect(menu.open).toBe(false);
   });
 });

@@ -48,6 +48,7 @@ scripts/deploy.sh ieeevis2026       # publishes to johnguerra.co — ask John fi
 - Don't run `prettier --write` on `src/*.md` pages or whole folders: the pages are intentionally unformatted and Prettier reflows their inline HTML/htl templates (large diffs, changed whitespace). Format only the `.js`/`.css` files you touched.
 - DR quality (#83): T&C are ours (`src/lib/drMetrics.js`, = sklearn; zadu-js ranks from 0 and scores slightly higher). Steadiness & Cohesiveness come from zadu-js, vendored in `src/vendor/zadu-js/` (npm 1.0.0 has no S&C; Framework exposes CommonJS `hdbscan-ts` only as a default export) — `test/drQuality.test.js` checks the copy against the pinned devDependency. The worker (`src/lib/drQuality.js`) imports its own module URL.
 - Facets with no values in a conference's data are hidden (`hasFacetValues` in `src/lib/filters.js`): CHI has no keywords, so no Keyword facet and numbered topics fall back to their c-TF-IDF terms. Live's Discussion feed and post hashtag come from config `social`.
+- Conference switcher (`src/lib/conferenceSwitch.js`, the header is a function of the page): links are each conference's absolute `siteUrl` + the same page, with `target="_self"`. Framework rewrites a relative `../<folder>/` into its own root and opens absolute links in a new tab otherwise.
 - Vega-Lite interval brushes: drive them in tests with `view.signal("drag_x", …)`/`drag_y`, not `drag`.
 
 ## Product docs

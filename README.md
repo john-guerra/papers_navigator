@@ -87,7 +87,7 @@ Builds with `CONFERENCE=ieeevis2026`, rsyncs `dist/` to `<DEPLOY_ROOT>/<deployDi
 3. **Pipeline.** Run the data pipeline above with `--conference <id>`. For a new year there are no committed LLM labels yet, so step 4 (LM Studio) is the one that gives good map labels.
 4. **Build and check.** `CONFERENCE=<id> npm run build` (or `CONFERENCE=<id> npm run dev`) and look at Explore, My Papers and Live (set Live's time to a conference day).
 5. **Social cards.** `npm i --no-save playwright`, build, serve `dist/` (e.g. `python3 -m http.server 8080 -d dist`), then `CONFERENCE=<id> node scripts/og.js --site http://localhost:8080/` screenshots Explore (query: `--query`, else config `ogQuery`, else `defaultQuery`) into `src/<ogImage>`, and `CONFERENCE=<id> node scripts/ogPages.js --site http://localhost:8080/` makes one card per other page into `src/<pageImages[path]>` (sample data, no one's own). Without `--site` they shoot `siteUrl`. Commit the cards: `scripts/deploy.sh` refuses to deploy while a configured card is missing.
-6. **Deploy.** `scripts/deploy.sh <id>`. The default id in `scripts/deploy.sh` and `src/lib/conference.js` (`DEFAULT_CONFERENCE`) is `ieeevis2026`; change it when the new conference becomes the main one.
+6. **Deploy.** `scripts/deploy.sh <id>`. The default id in `scripts/deploy.sh` and `src/lib/conference.js` (`DEFAULT_CONFERENCE`) is `ieeevis2026`; change it when the new conference becomes the main one. The header's conference switcher lists every conference in `conferences/` with a `siteUrl`, so deploy the new one first, then redeploy the others so their switchers link to it.
 
 ### Config keys
 
