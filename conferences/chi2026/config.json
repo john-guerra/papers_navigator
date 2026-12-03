@@ -33,8 +33,10 @@
   },
   "projections": ["umap", "tsne", "pca"],
   "clusters": {
-    "minClusterSize": 25,
-    "minSamples": 5,
+    "minClusterSize": 20,
+    "minSamples": 3,
+    "types": ["paper", "journal"],
+    "space": "embedding",
     "stopWords": ["chi", "hci", "human", "computer", "interaction", "user", "users", "study", "research", "participants", "2026"]
   },
   "shortLabels": {
