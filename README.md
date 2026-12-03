@@ -2,7 +2,7 @@
 
 Explore a conference's papers by meaning: semantic search, a 2D embedding map, filters by type, authors, institutions, keywords and sessions, and a personal **My Papers** schedule that tells you which room to go to, with a phone-friendly **Now / Next** view.
 
-First conference: **IEEE VIS 2026** → https://johnguerra.co/viz/papersNavigator/ieeevis2026/ (all conferences: https://johnguerra.co/viz/papersNavigator/)
+Conferences: **IEEE VIS 2026** → https://johnguerra.co/viz/papersNavigator/ieeevis2026/ and **ACM CHI 2026** (`chi2026`, from the SIGCHI program; all conferences: https://johnguerra.co/viz/papersNavigator/)
 
 By [John Alexis Guerra Gómez](https://johnguerra.co). The design lives in `docs/superpowers/specs/2026-10-23-papers-navigator-design.md`.
 
@@ -83,10 +83,10 @@ Builds with `CONFERENCE=ieeevis2026`, rsyncs `dist/` to `<DEPLOY_ROOT>/<deployDi
 ## Adding a conference (or next year)
 
 1. **Config.** Copy `conferences/ieeevis2026/config.json` to `conferences/<id>/config.json` and go through every key (table below). Several values are tied to this year and break things quietly if copied as is.
-2. **Fetcher.** For IEEE VIS, the existing `fetch_ieeevis` and `fetch_sessions` read the program site. First check they still parse it: save a current listing, paper and sessions page over the fixtures in `pipeline/tests/fixtures/` and run `.venv/bin/pytest pipeline` (the expected counts in the tests will change; the field checks shouldn't). For another conference, write a fetcher that outputs `conferences/<id>/data/papers.raw.json` in the normalized format (`pipeline/normalize.py`, spec §5.2), and optionally a `sessions.json` for Live.
+2. **Fetcher.** For IEEE VIS, the existing `fetch_ieeevis` and `fetch_sessions` read the program site. First check they still parse it: save a current listing, paper and sessions page over the fixtures in `pipeline/tests/fixtures/` and run `.venv/bin/pytest pipeline` (the expected counts in the tests will change; the field checks shouldn't). For a SIGCHI conference (CHI, UIST, CSCW…), `pipeline.fetch_sigchi --conference <id>` reads the program JSON behind programs.sigchi.org (config `sigchi.programUrl`, or `--file` a downloaded copy) and writes both `papers.raw.json` and `sessions.json`; map its content type names to type ids in config `sigchi.types`. For another conference, write a fetcher that outputs `conferences/<id>/data/papers.raw.json` in the normalized format (`pipeline/normalize.py`, spec §5.2), and optionally a `sessions.json` for Live.
 3. **Pipeline.** Run the data pipeline above with `--conference <id>`. For a new year there are no committed LLM labels yet, so step 4 (LM Studio) is the one that gives good map labels.
 4. **Build and check.** `CONFERENCE=<id> npm run build` (or `CONFERENCE=<id> npm run dev`) and look at Explore, My Papers and Live (set Live's time to a conference day).
-5. **Social cards.** After the first deploy, `npm i --no-save playwright && node scripts/og.js` screenshots the live Explore page into `src/<ogImage>`, and `node scripts/ogPages.js` makes one card per other page into `src/<pageImages[path]>` (sample data, no one's own); commit them and deploy again.
+5. **Social cards.** `npm i --no-save playwright`, build, serve `dist/` (e.g. `python3 -m http.server 8080 -d dist`), then `CONFERENCE=<id> node scripts/og.js --site http://localhost:8080/` screenshots Explore (query: `--query`, else config `ogQuery`, else `defaultQuery`) into `src/<ogImage>`, and `CONFERENCE=<id> node scripts/ogPages.js --site http://localhost:8080/` makes one card per other page into `src/<pageImages[path]>` (sample data, no one's own). Without `--site` they shoot `siteUrl`. Commit the cards: `scripts/deploy.sh` refuses to deploy while a configured card is missing.
 6. **Deploy.** `scripts/deploy.sh <id>`. The default id in `scripts/deploy.sh` and `src/lib/conference.js` (`DEFAULT_CONFERENCE`) is `ieeevis2026`; change it when the new conference becomes the main one.
 
 ### Config keys
@@ -99,7 +99,7 @@ Builds with `CONFERENCE=ieeevis2026`, rsyncs `dist/` to `<DEPLOY_ROOT>/<deployDi
 | `city` | The social card | Change |
 | `baseUrl`, `listingUrl`, `sessionsUrl` | Where the fetchers read the program | Contain `/year/2026/`: change |
 | `projections` | DR methods to precompute (`umap`, `tsne`, `pca`) | Keep |
-| `clusters` | Topic clusters: `minClusterSize`, `minSamples`, `stopWords` | `stopWords` has `"2026"`: change; tune sizes if the topics look too coarse or fine |
+| `clusters` | Topic clusters: `minClusterSize`, `minSamples`, `stopWords`, `selectionMethod` (`eom`, the default, or `leaf` when the map is one big continent and `eom` finds only a few topics, as on CHI 2026) | `stopWords` has `"2026"`: change; tune sizes if the topics look too coarse or fine |
 | `shortLabels` | Map labels: `enabled`, LM Studio `model` and `baseUrl`, `weakLabels`, `labelOverrides` | **Empty `weakLabels` and `labelOverrides`**: they name this year's labels and paper ids |
 | `excludeTypeLabels` | Paper types left out of the map and list (keynotes, plenaries) | Check against the new program's type labels |
 | `defaultTypes` | Type ids Explore's Type filter starts with | Check the type ids still exist |
@@ -107,10 +107,12 @@ Builds with `CONFERENCE=ieeevis2026`, rsyncs `dist/` to `<DEPLOY_ROOT>/<deployDi
 | `sessionTypeColors` | Live's session stripe: `{type: color}` for paper types (a paper session takes its papers' most common type) and session types from `sessions.json` (plenary, tutorial, panel, meetup…); `color` names a `--color-type-<color>` token in `src/style.css` | Check the type ids |
 | `typeNames` | Filter name for a type whose papers carry different type labels (`{type: name}`) | Check |
 | `defaultQuery`, `exampleQueries` | Explore's first search and the suggestion chips | Update to the year's topics |
+| `ogQuery` | Search shown on Explore's social card (default: `defaultQuery`) | Optional |
+| `social` | `hashtag` for Live's Bluesky post drafts and `feedActor`, the Bluesky account read for "💬 Discussion"; without `feedActor` there is no Discussion feed | Change or leave out |
+| `sigchi` | SIGCHI fetcher only: `programUrl`, `contentUrl`/`sessionUrl` patterns (`{id}`), `timedTypes` (types whose talks get their own times), `types` (content type name → type id) | Change the year in the URLs |
 | `siteUrl` | Absolute URL of the deployed site (Live's "This tool" link in Bluesky drafts, the social card's `og:image`) | Change |
 | `deployDir` | Folder under `DEPLOY_ROOT` (e.g. `papersNavigator/<id>`) | Change |
 | `legacyDirs` | Old folders that redirect here | **Empty it** for a new conference |
 | `ogImage` | Social card file in `src/` | New name per conference (platforms cache cards by URL) |
 | `pageImages` | One social card per page (`{"/my-papers": "og-my-papers.png", …}`, files in `src/`, made by `scripts/ogPages.js`); pages without one use `ogImage`. Each page's description, canonical URL and JSON-LD come from `src/lib/seo.js` | New names per conference |
 
-Not in config yet, and specific to IEEE VIS: the Bluesky account read for "💬 Discussion" (`papers.ieeevis.org`) and the `#ieeevis` hashtag in post drafts (`src/lib/bluesky.js`), and the "Details on ieeevis.org" link label on Live.
