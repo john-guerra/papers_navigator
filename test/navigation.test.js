@@ -145,3 +145,16 @@ describe("conference switcher menu", () => {
     expect(menu.open).toBe(false);
   });
 });
+
+describe("conference switcher focus", () => {
+  it("Escape from inside the menu moves focus back to its button", () => {
+    page("/live");
+    document.body.innerHTML = `<details class="conference-switch" open><summary>CHI 2026 Papers</summary><ul class="conference-switch-menu"><li><a href="https://example.org/">IEEE VIS 2026</a></li></ul></details>`;
+    window.eval(headScripts().find((code) => code.includes("aria-current")));
+    document.querySelector(".conference-switch-menu a").focus();
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape" }),
+    );
+    expect(document.activeElement).toBe(document.querySelector("summary"));
+  });
+});

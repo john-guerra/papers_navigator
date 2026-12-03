@@ -4,6 +4,7 @@ import {
   facetValues,
   filterAccessor,
   hasFacetValues,
+  selectedFacets,
 } from "../src/lib/filters.js";
 
 const papers = [
@@ -146,5 +147,26 @@ describe("hasFacetValues", () => {
       hasFacetValues([{ keywords: [] }, { keywords: ["VR"] }], "keywords"),
     ).toBe(true);
     expect(hasFacetValues([{ clusterLabel: "Agents" }], "topics")).toBe(true);
+  });
+});
+
+describe("selectedFacets", () => {
+  it("gives every facet a list, also one a conference doesn't show (CHI: no Keyword facet)", () => {
+    const facets = selectedFacets({ types: ["paper"], authors: ["Ann"] });
+    expect(facets.types).toEqual(["paper"]);
+    expect(facets.authors).toEqual(["Ann"]);
+    for (const name of [
+      "affiliations",
+      "keywords",
+      "sessions",
+      "topics",
+      "days",
+      "awards",
+    ])
+      expect(facets[name]).toEqual([]);
+  });
+
+  it("copes with no selection at all", () => {
+    expect(selectedFacets(undefined).keywords).toEqual([]);
   });
 });

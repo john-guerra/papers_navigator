@@ -87,10 +87,14 @@ ${appHeadLinks(conference)}
   };
   for (const a of document.querySelectorAll(".navbar-links a, .tabbar a"))
     if (page(new URL(a.href).pathname) === page(location.pathname)) a.setAttribute("aria-current", "page");
-  // The conference switcher (a details menu) closes on Escape or a click outside it
+  // The conference switcher (a details menu) closes on Escape or a click outside it; Escape from
+  // inside it puts focus back on its button, not on a link that is now hidden
   const closeSwitch = (event) => {
     const open = document.querySelector(".conference-switch[open]");
-    if (open && (event.key === "Escape" || (event.type === "click" && !open.contains(event.target)))) open.open = false;
+    if (!open || !(event.key === "Escape" || (event.type === "click" && !open.contains(event.target)))) return;
+    const hadFocus = open.contains(document.activeElement);
+    open.open = false;
+    if (event.key === "Escape" && hadFocus) open.querySelector("summary").focus();
   };
   document.addEventListener("click", closeSwitch);
   document.addEventListener("keydown", closeSwitch);

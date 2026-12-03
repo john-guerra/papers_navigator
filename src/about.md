@@ -4,7 +4,7 @@ toc: false
 ---
 
 ```js
-import { STORAGE_ITEMS, conferenceDateRange, hostName } from "./lib/about.js";
+import { STORAGE_ITEMS, conferenceDateRange, dataLicense, hostName } from "./lib/about.js";
 import { bindMyPapersBadge } from "./components/badge.js";
 import { createFollowedStore } from "./lib/followed.js";
 import { createMyPapers, createRulesStore } from "./lib/rules.js";
@@ -25,6 +25,11 @@ const sourceHost = hostName(conference.listingUrl ?? conference.baseUrl);
 const dates = conferenceDateRange(conference.days);
 // A fresh element per use (a node can only be in one place)
 const sourceLink = () => html`<a href=${conference.baseUrl} target="_blank" rel="noopener">${sourceHost}</a>`;
+// The program data's license, when the config states one (CHI: CC BY-NC-SA 4.0)
+const license = dataLicense(conference);
+const licenseNote = license
+  ? html` The ${license.sourceUrl ? html`<a href=${license.sourceUrl} target="_blank" rel="noopener">${license.source}</a>` : license.source} data is shared under <a href=${license.url} target="_blank" rel="noopener">${license.name}</a>, and so is this site's copy of it.`
+  : "";
 const storageTable = html`<table class="about-storage">
   <thead><tr><th>Stored as</th><th>What it holds</th></tr></thead>
   <tbody>${STORAGE_ITEMS.map((d) => html`<tr><td><code>${d.key.replace("<id>", conference.id)}</code></td><td>${d.what}</td></tr>`)}</tbody>
@@ -82,7 +87,7 @@ const storageTable = html`<table class="about-storage">
 Papers Navigator is an open-source explorer for a conference program: search by meaning, a map of similar papers, filters, and a personal schedule (My Papers) that works on a phone at the venue.
 
 - **One codebase, one configuration per conference.** Everything specific to ${conference.name} (name, days, timezone, program website, example searches) lives in one configuration file, so the same app can serve other conferences.
-- **Data.** The program comes from the conference website, ${sourceLink()}. An offline script reads its public program pages (cached, at most one request per second; it never downloads PDFs) and turns them into the data this site ships. Times are shown in the conference timezone.
+- **Data.** The program comes from the conference website, ${sourceLink()}. An offline script reads its public program pages (cached, at most one request per second; it never downloads PDFs) and turns them into the data this site ships. Times are shown in the conference timezone.${licenseNote}
 - **Search by meaning.** Each paper's title and abstract was turned into a list of 384 numbers (an *embedding*) with the open MiniLM language model (all-MiniLM-L6-v2). When you search, the same model runs in your browser to embed your words, and papers are ranked by how close their embeddings are to yours. Your search never leaves your device.
 - **The map.** UMAP (also t-SNE and PCA) squeezes those 384 numbers into two, so similar papers sit close together. Positions are computed ahead of time; the Advanced options can compute more in your browser.
 - **Topics.** The labelled groups on the map come from HDBSCAN clustering on the map positions, named with each group's most distinctive words (c-TF-IDF).

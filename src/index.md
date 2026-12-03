@@ -31,7 +31,7 @@ import { animationControl } from "./components/animationControl.js";
 import { createNeighbourIndex, createNeighbourSettings, shouldUnpinOnEscape } from "./lib/neighbours.js";
 import { createLazyEmbeddings } from "./lib/lazyEmbeddings.js";
 import { neighboursControl, neighboursPanel } from "./components/neighbours.js";
-import { applyFilters, filterAccessor, hasFacetValues, typeNames } from "./lib/filters.js";
+import { applyFilters, filterAccessor, hasFacetValues, selectedFacets, typeNames } from "./lib/filters.js";
 import { clusterLabels } from "./lib/clusters.js";
 import { facetStrip } from "./widgets/facetStrip.js";
 import { BrushableScatterPlot, topCategories } from "./widgets/brushableScatterPlot.js";
@@ -455,7 +455,8 @@ const facetSelection = Generators.input(facetsInput);
 ```
 
 ```js
-const { types, authors, affiliations, keywords, sessions, topics = [], days = [], awards = [] } = facetSelection;
+// Every facet a list, also those this conference doesn't show (CHI: no keywords)
+const { types, authors, affiliations, keywords, sessions, topics, days, awards } = selectedFacets(facetSelection);
 ```
 
 ```js
