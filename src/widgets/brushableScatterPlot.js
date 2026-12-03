@@ -1833,6 +1833,7 @@ export async function BrushableScatterPlot(data, options = {}) {
         height: size * 1.2,
         margin: 3,
       });
+    const rowsById = new Map(data.map((d) => [d[id], d]));
     const labels = attachPaperLabels(target, {
       ...options.paperLabels,
       view: chart.view,
@@ -1857,12 +1858,6 @@ export async function BrushableScatterPlot(data, options = {}) {
           ? [n.pinned, ...n.neighbours.map((d) => d.id)]
           : null;
       },
-      // The pinned paper's neighbour percentages take labels out of the budget (blocking their
-      // boxes would leave a dense cluster with no labels at all)
-      reserved: () =>
-        target.neighbours?.pinned != null
-          ? target.neighbours.neighbours.length
-          : 0,
       // Everything else drawn as text or on top: topic labels (their wrapped lines), the query
       // marker and its label, and the legend
       obstacles: (toPixel) => [
@@ -1888,6 +1883,17 @@ export async function BrushableScatterPlot(data, options = {}) {
         }),
         ...legendBoxes(chart.view),
         ...(tapered?.box() ? [tapered.box()] : []),
+        // The pinned paper's neighbour percentages: 10px text 9px above each neighbour
+        ...(target.neighbours?.pinned != null
+          ? target.neighbours.neighbours.flatMap((n) => {
+              const row = rowsById.get(n.id);
+              if (!row) return [];
+              const [px, py] = toPixel(drawnAt(row));
+              return [
+                box(px, py - 9, `${Math.round(n.similarity * 100)}%`, 10),
+              ];
+            })
+          : []),
       ],
     });
     target.paperLabels = labels;

@@ -126,6 +126,42 @@ describe("paper labels overlay (#99)", () => {
     expect(drawn(widget)).toContain("Centre");
   });
 
+  it("labels every paper with room, with no cap", async () => {
+    // 20 × 10 papers 40 × 60 px apart on 800 × 600: every Voronoi cell ≈ 2,400 px² (> 1,200)
+    const grid = Array.from({ length: 200 }, (_, i) => ({
+      id: `g${i}`,
+      x: i % 20,
+      y: Math.floor(i / 20),
+      shortLabel: "Ab",
+      score: 0,
+    }));
+    const widget = await BrushableScatterPlot(grid, {
+      renderer: "svg",
+      width: 800,
+      height: 600,
+      paperLabels: { enabled: true },
+    });
+    document.body.append(widget);
+    widget.paperLabels.render();
+    // The old cap was floor(800 · 600 / 14,000) = 34
+    expect(widget.paperLabels.shown().length).toBeGreaterThan(34);
+  });
+
+  it("a pinned paper's neighbour percentages block labels", async () => {
+    const widget = await make();
+    widget.paperLabels.render();
+    const before = widget.paperLabels.stats().obstacles;
+    Object.defineProperty(widget, "neighbours", {
+      value: {
+        pinned: "a",
+        neighbours: ["b", "c", "d"].map((id) => ({ id, similarity: 0.5 })),
+      },
+      configurable: true,
+    });
+    widget.paperLabels.render();
+    expect(widget.paperLabels.stats().obstacles).toBe(before + 3);
+  });
+
   it("keeps leader lines out of the topic labels (mask)", async () => {
     const widget = await make({
       labels: [{ text: "A topic", x: 50, y: 20 }],

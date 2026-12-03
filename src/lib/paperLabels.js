@@ -157,11 +157,3 @@ export function emphasisIds(
       .forEach((d) => add(d[id]));
   return ids;
 }
-
-/**
- * At most how many space-based labels a plot of width × height px gets: one per 14,000 px² (about
- * 30 on the 735 × 567 desktop map, 8 on a 360 × 330 phone map), so labels stay a sprinkle, not a
- * carpet.
- */
-export const labelBudget = (width, height) =>
-  Math.max(0, Math.floor((width * height) / 14000));

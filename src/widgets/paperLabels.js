@@ -4,7 +4,6 @@ import smartLabels from "smart-labels";
 import {
   chooseLabels,
   estimateWidth,
-  labelBudget,
   labelFilter,
   pixelMapper,
   textBox,
@@ -132,8 +131,8 @@ export function surfaceOffset(surface) {
  * thin leader line to the point when apart, then kept in priority order (`chooseLabels`): the
  * pinned paper (always, nudged if it must be), `emphasis` ids (top matches, the query's nearest
  * paper), then by room, never over `obstacles(toPixel)` (topic labels, the query marker, the
- * legend) or each other, at most `labelBudget` minus `reserved()` (other text on the map, e.g.
- * neighbour percentages) of the space-based ones. Leader lines are masked out of the obstacles.
+ * legend, a pinned paper's neighbour percentages) or each other. No cap: every paper with room
+ * gets its label, so zooming in (more room) shows more. Leader lines are masked out of the obstacles.
  *
  * Returns a controller: `update({enabled, emphasis})`, `schedule()` (debounced redraw), `render()`,
  * `clear()`, `shown()` (the ids drawn) and `svg`.
@@ -157,7 +156,6 @@ export function attachPaperLabels(
     focusIds = () => null,
     keep = () => null,
     obstacles = () => [],
-    reserved = () => 0,
     font = "sans-serif",
     fontSize = 10,
     fill = "#605954",
@@ -350,7 +348,6 @@ export function attachPaperLabels(
       obstacles: blocked,
       // The Vega canvas: the overlay doesn't clip, the page would
       bounds: [0, 0, w, h],
-      max: Math.max(0, labelBudget(view.width(), view.height()) - reserved()),
     });
     shown = new Set(kept.keys());
     for (const c of candidates) {
