@@ -183,12 +183,15 @@ export function attachPaperLabels(
   });
   const fontSpec = `400 ${fontSize}px ${font}`;
   let shown = new Set();
+  // The labels drawn, with where their point and label were at render time (translate moves them)
+  let placed = [];
   let stats = null;
   let timer = null;
   let retries = 0;
 
   const clear = () => {
     shown = new Set();
+    placed = [];
     svg.replaceChildren();
   };
   let maskCount = 0;
@@ -258,11 +261,23 @@ export function attachPaperLabels(
     // space counts as room, and a brushed or filtered few get labels where they now stand out.
     // smart-labels clips the cells to its points' extent: the canvas corners (never labelled)
     // keep the cells of points near the edge as big as their room on screen.
+    // Zoomed in, most papers are off screen: only those in view (and a margin, whose cells
+    // shape the ones at the edge) take part
+    const margin = 60;
     const items = [
-      ...rows.filter(allowed).map((d) => {
-        const [px, py] = toPixel([d[x], d[y]]);
-        return { d, px, py, ok: Boolean(d[label]) };
-      }),
+      ...rows
+        .filter(allowed)
+        .map((d) => {
+          const [px, py] = toPixel([d[x], d[y]]);
+          return { d, px, py, ok: Boolean(d[label]) };
+        })
+        .filter(
+          (o) =>
+            o.px >= -margin &&
+            o.px <= w + margin &&
+            o.py >= -margin &&
+            o.py <= h + margin,
+        ),
       ...[
         [0, 0],
         [w, 0],
@@ -331,6 +346,7 @@ export function attachPaperLabels(
         key === focus ? nudgedPlacements(o.px, o.py, width, fontSize) : [];
       candidates.push({
         key,
+        d: o.d,
         text,
         line: lines[i],
         point: [o.px, o.py],
@@ -366,6 +382,15 @@ export function attachPaperLabels(
         else c.text.removeAttribute("dy");
       }
       c.text.setAttribute("transform", `translate(${spot.lx}, ${spot.ly})`);
+      placed.push({
+        d: c.d,
+        text: c.text,
+        line: c.line,
+        lx: spot.lx,
+        ly: spot.ly,
+        px: c.point[0],
+        py: c.point[1],
+      });
       // The leader line, only when the label sits apart from its point; it stops short of the dot
       if (!c.line) continue;
       const [px, py] = c.point;
@@ -411,9 +436,30 @@ export function attachPaperLabels(
     timer = setTimeout(render, delay);
   };
 
+  /**
+   * Moves the labels drawn to where their points are now (the map zoomed or panned), without
+   * re-placing them: each label and its leader line shift by its point's pixel move.
+   */
+  const translate = () => {
+    if (!placed.length) return;
+    const toPixel = pixelMapper({
+      sx: view.scale("x"),
+      sy: view.scale("y"),
+      origin: view.origin(),
+    });
+    for (const p of placed) {
+      const [nx, ny] = toPixel([p.d[x], p.d[y]]);
+      const dx = nx - p.px;
+      const dy = ny - p.py;
+      p.text.setAttribute("transform", `translate(${p.lx + dx}, ${p.ly + dy})`);
+      p.line?.setAttribute("transform", `translate(${dx}, ${dy})`);
+    }
+  };
+
   return {
     svg,
     render,
+    translate,
     schedule,
     clear,
     shown: () => [...shown],

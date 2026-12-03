@@ -162,6 +162,62 @@ describe("paper labels overlay (#99)", () => {
     expect(widget.paperLabels.stats().obstacles).toBe(before + 3);
   });
 
+  it("labels move with the map between re-placements", async () => {
+    const widget = await make({ zoom: true });
+    widget.paperLabels.render();
+    const shown = widget.paperLabels.shown();
+    const alpha = [
+      ...widget.querySelectorAll("svg.paper-labels g.labels > text"),
+    ].find((t) => t.textContent === "Alpha");
+    const at = () =>
+      alpha
+        .getAttribute("transform")
+        .match(/translate\(([-\d.]+),\s*([-\d.]+)\)/)
+        .slice(1)
+        .map(Number);
+    const sx = widget.view.scale("x");
+    const sy = widget.view.scale("y");
+    const before = [sx(20), sy(20)];
+    const [lx, ly] = at();
+    // Pan the domains directly (no re-placement), then move the labels along
+    await widget.view
+      .signal("zx0", 10)
+      .signal("zx1", 110)
+      .signal("zy0", -10)
+      .signal("zy1", 90)
+      .runAsync();
+    widget.paperLabels.translate();
+    const sx2 = widget.view.scale("x");
+    const sy2 = widget.view.scale("y");
+    const [nx, ny] = at();
+    expect(nx - lx).toBeCloseTo(sx2(20) - before[0]);
+    expect(ny - ly).toBeCloseTo(sy2(20) - before[1]);
+    expect(widget.paperLabels.shown()).toEqual(shown);
+  });
+
+  it("zooming in shows more paper labels", async () => {
+    // 24 × 25 papers about 16 × 11 px apart: cells of ~180 px², too small at 1×
+    const dense = Array.from({ length: 600 }, (_, i) => ({
+      id: `d${i}`,
+      x: i % 24,
+      y: Math.floor(i / 24),
+      shortLabel: "Ab",
+      score: 0,
+    }));
+    const widget = await BrushableScatterPlot(dense, {
+      renderer: "svg",
+      width: 400,
+      height: 300,
+      zoom: true,
+      paperLabels: { enabled: true },
+    });
+    document.body.append(widget);
+    widget.paperLabels.render();
+    const whole = widget.paperLabels.shown().length;
+    await widget.zoom.zoomBy(4);
+    expect(widget.paperLabels.shown().length).toBeGreaterThan(whole);
+  });
+
   it("keeps leader lines out of the topic labels (mask)", async () => {
     const widget = await make({
       labels: [{ text: "A topic", x: 50, y: 20 }],

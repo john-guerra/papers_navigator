@@ -262,4 +262,29 @@ describe("map zoom (opt-in)", () => {
     expect(events.at(-1).k).toBeCloseTo(2);
     close(events.at(-1).window, widget.zoom.window());
   });
+
+  it("more topic labels fit when zoomed in", async () => {
+    // Short labels 1 unit (20 px) apart: at 1× every other one overlaps its neighbour
+    const labels = Array.from({ length: 12 }, (_, i) => ({
+      text: `T${i}`,
+      x: 4 + i,
+      y: 9.5,
+    }));
+    const widget = await make({ labels });
+    await widget.zoom.zoomBy(4);
+    const w = widget.zoom.window();
+    const inside = (rows) =>
+      rows.filter((r) => r.x >= w.x[0] && r.x <= w.x[1]).length;
+    const zoomed = inside(widget.view.data("topicLabels"));
+    await widget.zoom.reset();
+    const whole = inside(widget.view.data("topicLabels"));
+    expect(zoomed).toBeGreaterThan(whole);
+    // Labels outside the window are left out, not pulled inside the plot
+    await widget.zoom.zoomBy(4);
+    expect(
+      widget.view
+        .data("topicLabels")
+        .every((r) => r.x >= w.x[0] && r.x <= w.x[1]),
+    ).toBe(true);
+  });
 });

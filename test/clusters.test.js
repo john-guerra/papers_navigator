@@ -209,7 +209,8 @@ describe("scatterSpec topic labels", () => {
     const texts = spec.layer.filter((l) => l.mark.type === "text");
     expect(texts).toHaveLength(2);
     const [halo, ink] = texts;
-    expect(halo.data.values).toEqual([
+    expect(halo.data).toEqual({ name: "topicLabels" });
+    expect(spec.datasets.topicLabels).toEqual([
       {
         text: "Topic 0",
         lines: ["Topic 0"],
@@ -241,9 +242,8 @@ describe("scatterSpec topic labels", () => {
       width: 400,
       height: 300,
     });
-    const [halo] = spec.layer.filter((l) => l.mark.type === "text");
-    expect(halo.data.values[0].__dx).toBeLessThan(0);
-    expect(halo.data.values[0].__dy).toBeGreaterThan(0);
+    expect(spec.datasets.topicLabels[0].__dx).toBeLessThan(0);
+    expect(spec.datasets.topicLabels[0].__dy).toBeGreaterThan(0);
   });
 
   it("has no text layers without labels", () => {
