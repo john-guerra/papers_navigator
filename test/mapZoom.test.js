@@ -36,10 +36,14 @@ test("transformFor inverts windowFor", () => {
   expect(back.y).toBeCloseTo(-300);
 });
 
-test("keepWindow shifts a window back inside a smaller extent", () => {
-  expect(
-    keepWindow({ x: [8, 12], y: [0, 4] }, { x: [0, 11], y: [0, 20] }),
-  ).toEqual({ x: [7, 11], y: [0, 4] });
+test("keepWindow keeps the area in view at the new extent's shape, shifted inside", () => {
+  // 4 × 4 of an 11 × 20 extent: 2.75× on x, 5× on y; the smaller (2.75×) keeps all of it in
+  // view: 4 × 7.27, centred on (10, 2), shifted inside
+  const w = keepWindow({ x: [8, 12], y: [0, 4] }, { x: [0, 11], y: [0, 20] });
+  expect(w.x[0]).toBeCloseTo(7);
+  expect(w.x[1]).toBeCloseTo(11);
+  expect(w.y[0]).toBeCloseTo(0);
+  expect(w.y[1]).toBeCloseTo(20 / 2.75);
 });
 
 test("keepWindow falls back to the extent", () => {
@@ -47,12 +51,17 @@ test("keepWindow falls back to the extent", () => {
     keepWindow({ x: [0, 5], y: [0, 5] }, { x: [1, 2], y: [1, 2] }),
   ).toBeNull();
   expect(keepWindow(null, extent)).toBeNull();
-});
-
-test("keepWindow cuts a window larger than the extent on one axis", () => {
+  // The old window is wider than the new extent on one axis: no zoom left
   expect(
     keepWindow({ x: [2, 4], y: [-5, 30] }, { x: [0, 10], y: [0, 20] }),
-  ).toEqual({ x: [2, 4], y: [0, 20] });
+  ).toBeNull();
+});
+
+test("keepWindow's window has the extent's shape (one zoom for both axes)", () => {
+  const e = { x: [0, 38], y: [0, 19] };
+  const w = keepWindow({ x: [4.75, 14.25], y: [4.75, 14.25] }, e);
+  expect(zoomOf(w, e)).toBeCloseTo((19 - 0) / (w.y[1] - w.y[0]));
+  expect(w).toEqual({ x: [0, 19], y: [4.75, 14.25] });
 });
 
 test("zoomOf", () =>

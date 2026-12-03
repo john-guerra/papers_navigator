@@ -13,6 +13,8 @@ const grid = Array.from({ length: 400 }, (_, i) => ({
   y: Math.floor(i / 20),
 }));
 const inner = { width: 380, height: 280 };
+// The grid with an empty band (x 5..14): a click at x 9.5 is far from every point
+const gapped = grid.filter((d) => d.x < 5 || d.x > 14);
 
 const make = async (options = {}, data = grid) => {
   const widget = await BrushableScatterPlot(data, {
@@ -169,7 +171,7 @@ describe("map zoom (opt-in)", () => {
   });
 
   it("a click on empty map space clears the brush", async () => {
-    const widget = await make();
+    const widget = await make({}, gapped);
     const sx = widget.view.scale("x");
     const sy = widget.view.scale("y");
     // drag_x / drag_y hold data units (drag_x_1 / drag_y_1 the pixels)
@@ -184,11 +186,12 @@ describe("map zoom (opt-in)", () => {
     el.dispatchEvent(
       new MouseEvent("click", {
         bubbles: true,
-        clientX: ox + sx(15.5),
-        clientY: oy + sy(15.5),
+        clientX: ox + sx(9.5),
+        clientY: oy + sy(9.5),
       }),
     );
-    await widget.zoom.idle();
+    // Cleared once it's clear it wasn't the first half of a double-click
+    await new Promise((r) => setTimeout(r, 350));
     expect(widget.brush()).toBeNull();
   });
 
@@ -286,5 +289,101 @@ describe("map zoom (opt-in)", () => {
         .data("topicLabels")
         .every((r) => r.x >= w.x[0] && r.x <= w.x[1]),
     ).toBe(true);
+  });
+
+  it("after a rebuild with a different shape, d3 and Vega show the same window", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const wider = grid.map((d) => ({ ...d, x: d.x * 2 }));
+    const next = await make({ from: widget }, wider);
+    const shown = {
+      x: [next.view.signal("zx0"), next.view.signal("zx1")],
+      y: [next.view.signal("zy0"), next.view.signal("zy1")],
+    };
+    close(next.zoom.window(), shown);
+    // The first gesture continues from there: no jump
+    const k = next.zoom.k();
+    await next.zoom.zoomBy(1.0001);
+    close(next.zoom.window(), shown);
+    expect(next.zoom.k()).toBeCloseTo(k, 2);
+  });
+
+  it("a ⌘/Ctrl wheel never zooms the page, even at 1× or 20×", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    const wheel = (deltaY) => {
+      const event = new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+        clientX: 200,
+        clientY: 150,
+        deltaY,
+      });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(wheel(100)).toBe(true); // zoom out at 1×
+    await widget.zoom.zoomBy(100);
+    expect(wheel(-100)).toBe(true); // zoom in at 20×
+  });
+
+  it("clips points and topic labels to the plot when zoomable", () => {
+    const spec = scatterSpec(grid, {
+      zoom: true,
+      labels: [{ text: "T", x: 1, y: 1 }],
+      width: 400,
+      height: 300,
+    });
+    const marks = (spec.layer ?? [spec]).map((l) => l.mark);
+    expect(marks.find((m) => m.type === "point").clip).toBe(true);
+    expect(marks.filter((m) => m.type === "text").every((m) => m.clip)).toBe(
+      true,
+    );
+  });
+
+  it("a double-click on empty space zooms without clearing the selection or unpinning", async () => {
+    const widget = await make({}, gapped);
+    await widget.view
+      .signal("drag_x", [3, 8])
+      .signal("drag_y", [5, 12])
+      .runAsync();
+    let unpinned = 0;
+    widget.unpinNeighbours = () => unpinned++;
+    const [ox, oy] = widget.view.origin();
+    const sx = widget.view.scale("x");
+    const sy = widget.view.scale("y");
+    const at = {
+      clientX: ox + sx(9.5),
+      clientY: oy + sy(9.5),
+      bubbles: true,
+    };
+    const el = surface(widget);
+    el.dispatchEvent(new MouseEvent("click", { ...at, detail: 1 }));
+    el.dispatchEvent(new MouseEvent("click", { ...at, detail: 2 }));
+    el.dispatchEvent(new MouseEvent("dblclick", { ...at, detail: 2 }));
+    await new Promise((r) => setTimeout(r, 350));
+    expect(widget.brush()).not.toBeNull();
+    expect(unpinned).toBe(0);
+  });
+
+  it("re-chooses topic labels for the window when a rebuild's animation ends", async () => {
+    const labels = Array.from({ length: 12 }, (_, i) => ({
+      text: `T${i}`,
+      x: 4 + i,
+      y: 9.5,
+    }));
+    const widget = await make({ labels });
+    await widget.zoom.zoomBy(4);
+    const w = widget.zoom.window();
+    const next = await make(
+      { labels, from: widget, animate: { duration: 20 } },
+      grid.slice(1),
+    );
+    await next.finished;
+    await new Promise((r) => setTimeout(r, 50));
+    const rows = next.view.data("topicLabels");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.x >= w.x[0] && r.x <= w.x[1])).toBe(true);
   });
 });

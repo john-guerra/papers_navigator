@@ -421,7 +421,7 @@ export function scatterSpec(
       type: "point",
       filled: true,
       opacity: 0.75,
-      ...(tween && { clip: true }),
+      ...((tween || zooming) && { clip: true }),
     },
     params: [
       {
@@ -514,7 +514,7 @@ export function scatterSpec(
     ],
     mark: {
       type: "point",
-      ...(tween && { clip: true }),
+      ...((tween || zooming) && { clip: true }),
       filled: false,
       size: 110,
       strokeWidth: 1.5,
@@ -566,6 +566,8 @@ export function scatterSpec(
     // the plot, #125)
     mark: {
       type: "text",
+      // Zoomed in, labels of topics just outside the window must not spill past the plot
+      ...(zooming && { clip: true }),
       fontSize: labelSize,
       fontWeight: 500,
       font: token("font-serif", "serif"),
@@ -1649,6 +1651,7 @@ export async function BrushableScatterPlot(data, options = {}) {
           .signal("drag_x", [])
           .signal("drag_y", [])
           .runAsync(),
+      unpin: () => target.unpinNeighbours?.(),
       pointAt: (cx, cy, r) => target.pointAt(cx, cy, r),
     });
     // Labels follow the zoom: paper labels move every frame; which topic and paper labels fit
@@ -1681,6 +1684,12 @@ export async function BrushableScatterPlot(data, options = {}) {
       () => target.paperLabels?.render(),
       LABEL_REPLACE_MS,
     );
+    // A rebuild's animation drew the 1× labels: once it settles, those that fit the window
+    if (transition)
+      target.finished.then(() => {
+        recullTopics();
+        target.paperLabels?.render();
+      });
     target.addEventListener("zoom", (event) => {
       const end = event.detail.gesture === "end";
       topicsLater(end);

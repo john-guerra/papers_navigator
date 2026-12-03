@@ -14,12 +14,15 @@ import {
 
 /** Movement (px) before a press becomes a pan; less is a click. */
 export const PAN_THRESHOLD = 4;
+/** How long a click waits to be sure it isn't the first half of a double-click (ms). */
+export const DOUBLE_CLICK_MS = 250;
 
 /**
  * Attaches zoom to a BrushableScatterPlot. `surface` is Vega's `.marks` element; `padding` the
  * scales' pixel padding; `initial` the window to start at (null = the whole extent); `moving()`
  * is true while a projection animation runs (gestures are ignored then); `brush()` / `clearBrush()`
- * read and clear the region selection; `pointAt(clientX, clientY, radius)` finds a point.
+ * read and clear the region selection; `unpin()` unpins the pinned paper; `pointAt(clientX,
+ * clientY, radius)` finds a point.
  * Fires `zoom` on `target` ({window, k, gesture: "move" | "end"}) after each applied frame.
  */
 export function attachZoom(
@@ -33,6 +36,7 @@ export function attachZoom(
     moving = () => false,
     brush = () => null,
     clearBrush = () => {},
+    unpin = () => {},
     pointAt = () => null,
   },
 ) {
@@ -158,8 +162,11 @@ export function attachZoom(
     },
     true,
   );
-  // After a pan, the click it ends with isn't a click; a plain click on empty map space clears
-  // the region selection (the brush no longer clears itself: Shift/select mode start it)
+  // After a pan, the click it ends with isn't a click. A plain click on empty map space (no
+  // point near enough to pin) unpins and clears the region selection, once it's sure it wasn't
+  // the first half of a double-click (which zooms instead); the neighbours' own unpin never sees
+  // it. The brush no longer clears itself: Shift and select mode start it.
+  let emptyClick = null;
   node.addEventListener(
     "click",
     (event) => {
@@ -169,15 +176,37 @@ export function attachZoom(
         event.preventDefault();
         return;
       }
-      if (
-        !event.shiftKey &&
-        !selectMode &&
-        brush() &&
-        !pointAt(event.clientX, event.clientY, 6)
-      )
-        clearBrush();
+      if (event.shiftKey || selectMode) return;
+      if (pointAt(event.clientX, event.clientY)) return;
+      event.stopPropagation();
+      clearTimeout(emptyClick);
+      emptyClick =
+        event.detail > 1
+          ? null
+          : setTimeout(() => {
+              emptyClick = null;
+              unpin();
+              if (brush()) clearBrush();
+            }, DOUBLE_CLICK_MS);
     },
     true,
+  );
+  node.addEventListener(
+    "dblclick",
+    () => {
+      clearTimeout(emptyClick);
+      emptyClick = null;
+    },
+    true,
+  );
+  // ⌘/Ctrl + wheel (and a trackpad pinch) is always the map's, even when it can't zoom further
+  // (d3-zoom lets it through then, and the browser would zoom the whole page)
+  node.addEventListener(
+    "wheel",
+    (event) => {
+      if (event.ctrlKey || event.metaKey) event.preventDefault();
+    },
+    { passive: false },
   );
 
   const idle = () => running;

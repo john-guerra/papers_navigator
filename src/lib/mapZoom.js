@@ -26,22 +26,32 @@ export function transformFor(window, extent, { width, height }) {
   return { k, x: -k * px, y: -k * py };
 }
 
-/** One axis of a window moved (then cut) into the extent's range. */
+/** One axis of a window moved into the extent's range (it is never wider than the range). */
 function keepAxis([lo, hi], [min, max]) {
-  if (hi - lo >= max - min) return [min, max];
   const shift = lo < min ? min - lo : hi > max ? max - hi : 0;
   return [lo + shift, hi + shift];
 }
 
 /**
- * `window` clamped into `extent` (shifted, then cut), e.g. after a search changed the papers on
- * the map; null (= 1×, the whole extent) when there is no window or the extent fits inside it.
+ * The window to show after the map changed (e.g. a search): the same area, at one zoom for both
+ * axes in the new extent's shape (the map's scales stretch the extent to the plot, so a window
+ * of another shape would distort it), the smaller zoom of the two so all of the area stays in
+ * view, centred where it was and shifted inside. Null (= 1×, the whole extent) when there is no
+ * window or no zoom is left.
  */
 export function keepWindow(window, extent) {
   if (!window) return null;
-  const inside = (w, e) => w[0] <= e[0] && w[1] >= e[1];
-  if (inside(window.x, extent.x) && inside(window.y, extent.y)) return null;
-  return { x: keepAxis(window.x, extent.x), y: keepAxis(window.y, extent.y) };
+  const k = Math.min(
+    span(extent.x) / span(window.x),
+    span(extent.y) / span(window.y),
+  );
+  if (!(k > 1.001)) return null;
+  const centred = (w, e) => {
+    const c = (w[0] + w[1]) / 2;
+    const half = span(e) / k / 2;
+    return keepAxis([c - half, c + half], e);
+  };
+  return { x: centred(window.x, extent.x), y: centred(window.y, extent.y) };
 }
 
 /** How far in `window` is zoomed: the extent's x span over the window's. */
