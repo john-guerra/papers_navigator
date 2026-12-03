@@ -151,3 +151,15 @@ def test_run_is_idempotent(tmp_path):
     first = (conf / "data" / "papers.json").read_bytes()
     clusters.run("testconf", root=tmp_path)
     assert (conf / "data" / "papers.json").read_bytes() == first
+
+
+def test_leaf_selection_splits_a_continent_into_its_parts():
+    """CHI 2026's map is one large continent: the default ("eom") keeps it whole, "leaf" finds its parts."""
+    rng = np.random.default_rng(0)
+    xy = np.vstack([rng.normal((x, 0), 0.3, (20, 2)) for x in (0, 2.5)] + [rng.normal((40, 0), 0.3, (40, 2))])
+    default = clusters.cluster_points(xy, min_cluster_size=8, min_samples=3)
+    leaf = clusters.cluster_points(xy, min_cluster_size=8, min_samples=3, selection_method="leaf")
+    assert leaf.max() > default.max()
+    labels, _ = clusters.compute([{"title": f"Layout{i % 9} graph{i % 4}", "abstract": f"Network{i % 5} drawing{i % 3}"} for i in range(len(xy))], xy,
+                                 {"minClusterSize": 8, "minSamples": 3, "selectionMethod": "leaf"})
+    assert labels.tolist() == leaf.tolist()

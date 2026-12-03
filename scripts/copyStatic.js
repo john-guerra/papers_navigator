@@ -96,11 +96,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(0);
   }
   const [srcDir = "src", distDir = "dist"] = process.argv.slice(2);
-  const files = [...staticFiles(conference), ...ICON_FILES];
-  for (const name of await copyCards(staticFiles(conference), srcDir, distDir))
+  const missing = await copyCards(staticFiles(conference), srcDir, distDir);
+  for (const name of missing)
     console.warn(
       `⚠️  social card missing: ${name} (make it with scripts/og.js)`,
     );
+  const files = [
+    ...staticFiles(conference).filter((name) => !missing.includes(name)),
+    ...ICON_FILES,
+  ];
   await copyStatic(ICON_FILES, srcDir, distDir);
   await writeManifest(conference, distDir);
   if (conference.siteUrl) await writeSitemap(conference, distDir);

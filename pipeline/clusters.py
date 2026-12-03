@@ -11,7 +11,9 @@ finds 2 clusters (30% noise) because distances concentrate in high dimensions, w
 it finds ~16 topics; clustering what the map shows also keeps every label on a visible clump
 (same approach as chi2026_papers/scripts/compute_topic_labels.py). Deterministic: HDBSCAN has
 no randomness and the UMAP projection uses a fixed seed.
-Parameters come from config.json → "clusters" (minClusterSize, minSamples, stopWords).
+Parameters come from config.json → "clusters" (minClusterSize, minSamples, stopWords, and
+selectionMethod: "eom", the default, or "leaf" for a map that is one large continent with no
+clear islands, as CHI 2026's: "eom" then keeps the continent as one topic).
 """
 
 import argparse
@@ -23,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULTS = {"minClusterSize": 12, "minSamples": 3, "stopWords": []}
+DEFAULTS = {"minClusterSize": 12, "minSamples": 3, "selectionMethod": "eom", "stopWords": []}
 # Words of 2+ characters; hyphenated compounds (multi-agent, high-dimensional) stay one token
 TOKEN_PATTERN = r"(?u)\b\w[\w-]*\w\b"
 TOKEN = re.compile(TOKEN_PATTERN)
@@ -37,13 +39,18 @@ GENERIC_WORDS = [
 ]
 
 
-def cluster_points(xy, min_cluster_size=12, min_samples=3) -> np.ndarray:
+def cluster_points(xy, min_cluster_size=12, min_samples=3, selection_method="eom") -> np.ndarray:
     """HDBSCAN labels (-1 = noise), renumbered so cluster 0 is the largest (ties: first seen)."""
     from sklearn.cluster import HDBSCAN
 
     if len(xy) < max(min_cluster_size, min_samples + 1):
         return np.full(len(xy), -1)
-    raw = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples, copy=True).fit_predict(
+    raw = HDBSCAN(
+        min_cluster_size=min_cluster_size,
+        min_samples=min_samples,
+        cluster_selection_method=selection_method,
+        copy=True,
+    ).fit_predict(
         np.asarray(xy, dtype=float)
     )
     counts = Counter(int(label) for label in raw if label >= 0)
@@ -157,7 +164,7 @@ def paper_text(paper) -> str:
 def compute(papers, xy, options=None):
     """(labels per paper, [{id, label, size, terms}]) for papers positioned at `xy`."""
     opts = {**DEFAULTS, **(options or {})}
-    labels = cluster_points(xy, opts["minClusterSize"], opts["minSamples"])
+    labels = cluster_points(xy, opts["minClusterSize"], opts["minSamples"], opts["selectionMethod"])
     docs = [paper_text(p) for p in papers]
     if labels.max(initial=-1) < 0:
         return labels, []
