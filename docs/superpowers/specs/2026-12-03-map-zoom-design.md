@@ -44,7 +44,7 @@ CHI 2026 has 30 topics and ~2,800 items on one map; at the default zoom about 22
 | ⌘/Ctrl + wheel; trackpad pinch (arrives as ctrl + wheel) | Zoom around the pointer |
 | Plain wheel / one-finger swipe | Scrolls the page (not the map); see the hint below |
 | Two-finger pinch and drag (touch) | Zoom and pan |
-| Double-click / double-tap | Zoom in ×2 around the point |
+| Double-click | Zoom in ×2 around the point (double-tap on phones isn't supported: one-finger touches scroll the page) |
 | Shift + drag | Select a region (shortcut) |
 | "Select region" button, then drag | Select a region, then the mode ends (as on phones today) |
 | Escape | Ends Select region mode |
