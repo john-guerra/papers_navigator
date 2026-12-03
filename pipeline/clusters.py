@@ -202,6 +202,10 @@ def run(conference_id: str, root: Path = ROOT) -> None:
     projection = json.loads((data_dir / "projections" / f"{method}.json").read_text())
     xy = np.array([projection[p["id"]] for p in papers], dtype=float)
     info = add_clusters(papers, xy, config.get("clusters"))
+    # Committed LLM names (pipeline/topic_names.py) and config overrides, when they still apply
+    from pipeline.topic_names import apply_stored
+
+    apply_stored(papers, info, data_dir, config)
     (data_dir / "papers.json").write_text(json.dumps(papers, ensure_ascii=False))
     write_clusters(info, data_dir)
     report(papers, info)

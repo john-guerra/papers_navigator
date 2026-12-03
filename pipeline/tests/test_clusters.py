@@ -170,3 +170,19 @@ def test_unknown_selection_method_is_a_clear_config_error():
 
     with pytest.raises(ValueError, match='clusters.selectionMethod must be "eom" or "leaf"'):
         clusters.cluster_points(blobs([20, 20]), min_cluster_size=8, min_samples=3, selection_method="leafs")
+
+
+def test_run_reapplies_committed_topic_names(tmp_path):
+    """pipeline.topic_names' names survive recomputing the topics (same papers in each)."""
+    from pipeline import topic_names
+
+    conf = make_conference(tmp_path)
+    clusters.run("testconf", root=tmp_path)
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    store = {"names": {topic_names.topic_key(papers, 0): {"name": "Graph layouts", "source": "llm"}}}
+    (conf / "data" / "topicNames.json").write_text(json.dumps(store))
+    clusters.run("testconf", root=tmp_path)
+    info = json.loads((conf / "data" / "clusters.json").read_text())
+    assert info[0]["label"] == "Graph layouts" and info[0]["autoLabel"] != "Graph layouts"
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    assert {p["clusterLabel"] for p in papers if p["cluster"] == 0} == {"Graph layouts"}
