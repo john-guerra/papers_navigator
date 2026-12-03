@@ -789,7 +789,8 @@ const map = Generators.input(mapInput);
 if (mapInput.zoom) {
   const phone = matchesMedia(PHONE_QUERY);
   const ow = phone ? 100 : 160;
-  const sc = mapInput.view.scale("color");
+  // No color scale before a search (Color by similarity): Vega throws for an unknown scale
+  const sc = colorField ? (() => { try { return mapInput.view.scale("color"); } catch { return null; } })() : null;
   const hues = colorField && colorField !== "score" ? new Set(topCategories(withLiveClusters(papers), colorField)) : null;
   const overview = MapOverview(positioned, {
     extent: mapInput.zoom.extent(),
