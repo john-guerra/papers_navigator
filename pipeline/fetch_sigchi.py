@@ -4,10 +4,14 @@ papers format (spec §5.2) and the sessions list the Live page reads.
 Usage: python -m pipeline.fetch_sigchi --conference chi2026 [--file PATH]
 """
 
+import argparse
+import json
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 
-from pipeline.fetch_ieeevis import assign_short_ids
+from pipeline.changes import diff_papers, format_changes
+from pipeline.fetch_ieeevis import ROOT, _read_previous, assign_short_ids, fetch_cached, write_atomic
 from pipeline.normalize import normalize_record
 
 AWARDS = {"BEST_PAPER": "Best paper", "HONORABLE_MENTION": "Honorable mention"}
@@ -171,3 +175,75 @@ def build_papers(program: dict, sigchi: dict) -> list[dict]:
             )
         )
     return records
+
+
+def build_sessions(program: dict, sigchi: dict) -> list[dict]:
+    """Every program session and event, for the Live page (same shape as fetch_sessions.py)."""
+    p = _Program(program, sigchi)
+    sessions = []
+    for session in program.get("sessions", []):
+        slot = p.slot(session) or {}
+        sessions.append(
+            {
+                "sessionId": str(session["id"]),
+                "type": p.type_slug(session.get("typeId")),
+                "typeLabel": p.type_name(session.get("typeId")),
+                "title": session.get("name"),
+                "room": p.rooms.get(session.get("roomId")),
+                "start": _iso(slot.get("startDate")),
+                "end": _iso(slot.get("endDate")),
+                "url": sigchi["sessionUrl"].format(id=session["id"]),
+                "paperIds": [str(c) for c in session.get("contentIds", [])],
+            }
+        )
+    for event in program.get("events", []):
+        sessions.append(
+            {
+                "sessionId": f"event-{event['id']}",
+                "type": p.type_slug(event.get("typeId")),
+                "typeLabel": p.type_name(event.get("typeId")),
+                "title": event.get("name"),
+                "room": p.rooms.get(event.get("roomId")),
+                "start": _iso(event.get("startDate")),
+                "end": _iso(event.get("endDate")),
+                "url": None,
+                "paperIds": [str(c) for c in event.get("contentIds", [])],
+            }
+        )
+    return sessions
+
+
+def run(conference_id: str, file: Path | None = None, root: Path = ROOT) -> dict:
+    """Write data/papers.raw.json and data/sessions.json from the program (downloaded from
+    config sigchi.programUrl, or read from `file`). Returns the change report (also printed)."""
+    conf_dir = Path(root) / "conferences" / conference_id
+    config = json.loads((conf_dir / "config.json").read_text())
+    sigchi = config["sigchi"]
+    if file:
+        text = Path(file).read_text(encoding="utf-8")
+    else:
+        text = fetch_cached(sigchi["programUrl"], Path(root) / "pipeline" / "cache" / conference_id, refresh=True)
+    program = json.loads(text)
+    info = program.get("publicationInfo") or {}
+    print(f"program version {info.get('version')}, published {info.get('publicationDate')}")
+
+    papers = build_papers(program, sigchi)
+    sessions = build_sessions(program, sigchi)
+    data_dir = conf_dir / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out = data_dir / "papers.raw.json"
+    previous = _read_previous(out)
+    write_atomic(out, json.dumps(papers, ensure_ascii=False, indent=1))
+    write_atomic(data_dir / "sessions.json", json.dumps(sessions, ensure_ascii=False, indent=1))
+    print(f"wrote {len(papers)} papers to {out} and {len(sessions)} sessions")
+    changes = diff_papers(previous, papers)
+    print("No previous papers.raw.json to compare." if previous is None else format_changes(changes))
+    return changes
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--conference", default="chi2026")
+    parser.add_argument("--file", type=Path, help="a downloaded program JSON instead of config sigchi.programUrl")
+    args = parser.parse_args()
+    run(args.conference, file=args.file)

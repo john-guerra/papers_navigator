@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import normalize
-from pipeline.fetch_sigchi import build_papers
+from pipeline.fetch_sigchi import build_papers, build_sessions, run
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -104,3 +104,30 @@ def test_unknown_type_gets_a_slug(program, capsys):
     papers = build_papers(program, SIGCHI)
     assert by_id(papers)["310"]["type"] == "mystery-type"
     assert "Mystery Type" in capsys.readouterr().out
+
+
+def test_sessions_and_events(program):
+    ss = {s["sessionId"]: s for s in build_sessions(program, SIGCHI)}
+    assert ss["200"] == {
+        "sessionId": "200",
+        "type": "paper",
+        "typeLabel": "Paper",
+        "title": "AI and You",
+        "room": "Room 111",
+        "start": "2026-04-14T07:00:00+00:00",
+        "end": "2026-04-14T08:30:00+00:00",
+        "url": "https://programs.sigchi.org/chi/2026/program/session/200",
+        "paperIds": ["999", "300", "301", "302", "310"],
+    }
+    assert (ss["205"]["start"], ss["205"]["end"]) == (None, None)
+    assert ss["event-400"]["paperIds"] == ["309"] and ss["event-400"]["url"] is None
+    assert ss["event-400"]["start"] == ss["event-400"]["end"] == "2026-04-13T11:15:00+00:00"
+
+
+def test_run_writes_both_files(tmp_path):
+    conf = tmp_path / "conferences" / "testconf"
+    (conf / "data").mkdir(parents=True)
+    (conf / "config.json").write_text(json.dumps({"id": "testconf", "sigchi": SIGCHI}))
+    run("testconf", file=FIXTURES / "sigchi_program.json", root=tmp_path)
+    assert len(json.loads((conf / "data" / "papers.raw.json").read_text())) == 11
+    assert len(json.loads((conf / "data" / "sessions.json").read_text())) == 7
