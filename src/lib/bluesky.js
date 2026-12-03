@@ -1,13 +1,13 @@
 /**
  * Bluesky (#203 Stage C, the Live page): the post draft for a paper, Bluesky's compose link,
- * account search and the @papers.ieeevis.org discussion posts. Nothing here posts anything: the
+ * account search and the conference's discussion posts (config `social.feedActor`, e.g.
+ * @papers.ieeevis.org). Nothing here posts anything: the
  * draft goes to Bluesky's own app or compose page. The only requests are the public, logged-out
  * API below: an author's name when you tap "Find on Bluesky", and the official account's feed.
  */
 
 const API = "https://public.api.bsky.app/xrpc";
 export const POST_LIMIT = 300;
-const FEED_ACTOR = "papers.ieeevis.org";
 
 const segmenter =
   typeof Intl !== "undefined" && Intl.Segmenter
@@ -21,7 +21,7 @@ export function graphemes(text) {
   return split(String(text)).length;
 }
 
-const build = ({ title, authors, rating, note, link }) =>
+const build = ({ title, authors, rating, note, link, hashtag }) =>
   [
     [
       `"${title}"${authors ? ` by ${authors}` : ""}`,
@@ -31,13 +31,14 @@ const build = ({ title, authors, rating, note, link }) =>
       .filter(Boolean)
       .join(" "),
     link,
-    "#ieeevis",
+    hashtag,
   ]
     .filter(Boolean)
     .join("\n");
 
 /**
- * The draft `"<title>" by <authors> ★★★★ <note>\n<link>\n#ieeevis` (empty parts left out), an
+ * The draft `"<title>" by <authors> ★★★★ <note>\n<link>\n<hashtag>` (empty parts left out; the
+ * hashtag is config `social.hashtag`, e.g. #ieeevis), an
  * author as `@handle` when you picked one. Over 300 graphemes, it shortens the authors (your
  * picked handles and the first other author, then "et al."), then the title ("…"); never the
  * note or the link. `{text, length, over}`.
@@ -49,6 +50,7 @@ export function composePost({
   rating = 0,
   note = "",
   link = "",
+  hashtag = "",
 }) {
   const shown = (name) => (handles[name] ? `@${handles[name]}` : name);
   const parts = {
@@ -56,6 +58,7 @@ export function composePost({
     rating,
     note: note.trim(),
     link,
+    hashtag,
     authors: authors.map(shown).join(", "),
   };
   let text = build(parts);
@@ -113,7 +116,7 @@ const MIN_QUOTE = 25;
  * embed), else by the quoted title in the text (a prefix of exactly one paper's title, 25+
  * characters). The first post per paper wins. Map paperId → bsky.app post URL.
  */
-export function matchDiscussion(feed = [], papers = []) {
+export function matchDiscussion(feed = [], papers = [], actor = "") {
   const ids = new Set(papers.map((p) => p.id));
   const titles = papers.map((p) => [p.id, fold(p.title)]);
   const map = new Map();
@@ -137,7 +140,7 @@ export function matchDiscussion(feed = [], papers = []) {
       }
     }
     if (id && !map.has(id) && post?.uri)
-      map.set(id, postUrl(post.uri, post.author?.handle ?? FEED_ACTOR));
+      map.set(id, postUrl(post.uri, post.author?.handle ?? actor));
   }
   return map;
 }
@@ -241,23 +244,27 @@ export async function searchAccounts(name, { fetch = globalThis.fetch } = {}) {
   }
 }
 
-/** The official account's discussion posts, matched to `papers` (reads up to `pages` × 100 posts). */
+/**
+ * The conference account's discussion posts (`actor`, config `social.feedActor`), matched to
+ * `papers` (reads up to `pages` × 100 posts). Without an account: an empty map, no request.
+ */
 export async function loadDiscussion(
   papers,
-  { fetch = globalThis.fetch, pages = 5 } = {},
+  { actor, fetch = globalThis.fetch, pages = 5 } = {},
 ) {
+  if (!actor) return new Map();
   const feed = [];
   let cursor = "";
   for (let i = 0; i < pages; i++) {
     const json = await getJson(
-      `${API}/app.bsky.feed.getAuthorFeed?actor=${FEED_ACTOR}&limit=100&filter=posts_no_replies${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      `${API}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(actor)}&limit=100&filter=posts_no_replies${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
       fetch,
     );
     feed.push(...(json?.feed ?? []));
     cursor = json?.cursor;
     if (!cursor) break;
   }
-  return matchDiscussion(feed, papers);
+  return matchDiscussion(feed, papers, actor);
 }
 
 /**

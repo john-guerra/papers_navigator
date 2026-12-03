@@ -272,6 +272,14 @@ describe("event links (security review)", () => {
       ).href,
     ).toBe("https://ieeevis.org/s/x");
   });
+
+  it("names the program's site in the details link", async () => {
+    const { eventLink } = await import("../src/components/liveBreak.js");
+    const el = eventLink({
+      event: { url: "https://programs.sigchi.org/chi/2026/program/session/5" },
+    });
+    expect(el.textContent).toContain("Details on programs.sigchi.org ↗");
+  });
 });
 
 describe("session cards wear the program's type color (a corner shadow)", () => {

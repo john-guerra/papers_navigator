@@ -1,5 +1,6 @@
 import { html } from "htl";
 import { formatTime } from "../lib/time.js";
+import { hostName } from "../lib/about.js";
 import { sessionNoteId, talkAt } from "../lib/live.js";
 import { awardMark, typePill } from "../widgets/paperMarks.js";
 import { verdict } from "./verdict.js";
@@ -132,7 +133,7 @@ export function renderSessionView(
       session.event
         ? html`<p class="live-event-note muted">
             ${session.event.typeLabel ?? "Session"} · no papers to rate here.
-            ${/^https?:\/\//i.test(session.event.url ?? "") ? html`<a class="live-event-link" href=${session.event.url} target="_blank" rel="noopener">Details on ieeevis.org ↗</a>` : ""}
+            ${/^https?:\/\//i.test(session.event.url ?? "") ? html`<a class="live-event-link" href=${session.event.url} target="_blank" rel="noopener">Details on ${hostName(session.event.url)} ↗</a>` : ""}
           </p>`
         : ""
     }

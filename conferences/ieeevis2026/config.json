@@ -47,6 +47,7 @@
     "/about": "og-about.png"
   },
   "city": "Boston",
+  "social": { "hashtag": "#ieeevis", "feedActor": "papers.ieeevis.org" },
   "excludeTypeLabels": ["Keynote", "Capstone", "Plenary Session"],
   "defaultTypes": ["full", "short", "tvcg", "cg&a"],
   "typeStyles": {

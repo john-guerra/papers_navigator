@@ -103,6 +103,7 @@ const newPostPanel = (p) =>
     handles: handlesStore,
     linkSetting: postLinkSetting,
     discussionUrl: discussionHolder.map?.get(p.id) ?? null,
+    hashtag: conference.social?.hashtag ?? "",
   });
 // "Add to My Papers" / "In My Papers" on the Live page (John): the same toggle as everywhere
 const inMyPapers = (id) => store.value.some((d) => d.id === id);
@@ -123,13 +124,14 @@ const liveView = createViewHost();
 ```
 
 ```js
-// "💬 Discussion" (#203 Stage C): @papers.ieeevis.org's posts about papers, read once after the
+// "💬 Discussion" (#203 Stage C): the conference account's posts about papers (config
+// social.feedActor; none, no request), read once after the
 // first render (a public feed; nothing of yours is sent). Null until then, or if it fails.
 const discussion = Generators.observe((notify) => {
   notify(null);
   let stopped = false;
   const go = () =>
-    loadDiscussion(papers).then(
+    loadDiscussion(papers, { actor: conference.social?.feedActor }).then(
       (map) => !stopped && notify((discussionHolder.map = map)),
       () => {},
     );
