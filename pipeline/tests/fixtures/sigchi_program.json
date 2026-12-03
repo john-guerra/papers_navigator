@@ -1,0 +1,545 @@
+{
+ "schemeVersion": 7,
+ "conference": {
+  "id": 1,
+  "shortName": "CHI",
+  "year": 2026,
+  "timeZoneName": "Europe/Brussels",
+  "name": "CHI 2026"
+ },
+ "contentTypes": [
+  {
+   "id": 1,
+   "name": "Paper",
+   "duration": 12
+  },
+  {
+   "id": 2,
+   "name": "Journals",
+   "duration": 15
+  },
+  {
+   "id": 3,
+   "name": "Posters",
+   "duration": 90
+  },
+  {
+   "id": 4,
+   "name": "Workshop",
+   "duration": 90
+  },
+  {
+   "id": 5,
+   "name": "Plenary and Keynote",
+   "duration": 70
+  },
+  {
+   "id": 6,
+   "name": "Mystery Type",
+   "duration": 0
+  },
+  {
+   "id": 7,
+   "name": "Event",
+   "duration": 0
+  }
+ ],
+ "rooms": [
+  {
+   "id": 10,
+   "name": "Room 111"
+  },
+  {
+   "id": 11,
+   "name": "Area 1 + 2 + 3: videos"
+  }
+ ],
+ "timeSlots": [
+  {
+   "id": 100,
+   "type": "SESSION",
+   "startDate": 1776150000000,
+   "endDate": 1776155400000
+  },
+  {
+   "id": 101,
+   "type": "SESSION",
+   "startDate": 1776157200000,
+   "endDate": 1776162600000
+  },
+  {
+   "id": 102,
+   "type": "SESSION",
+   "startDate": 1776236400000,
+   "endDate": 1776237600000
+  }
+ ],
+ "people": [
+  {
+   "id": 1,
+   "firstName": "Ann",
+   "middleInitial": "",
+   "lastName": "Lee"
+  },
+  {
+   "id": 2,
+   "firstName": "Bo",
+   "middleInitial": "Q",
+   "lastName": "Chen"
+  }
+ ],
+ "sessions": [
+  {
+   "id": 200,
+   "name": "AI and You",
+   "typeId": 1,
+   "roomId": 10,
+   "timeSlotId": 100,
+   "contentIds": [
+    999,
+    300,
+    301,
+    302,
+    310
+   ]
+  },
+  {
+   "id": 201,
+   "name": "Posters B",
+   "typeId": 3,
+   "roomId": 10,
+   "timeSlotId": 101,
+   "contentIds": [
+    303
+   ]
+  },
+  {
+   "id": 202,
+   "name": "Posters A",
+   "typeId": 3,
+   "roomId": 10,
+   "timeSlotId": 100,
+   "contentIds": [
+    303
+   ]
+  },
+  {
+   "id": 203,
+   "name": "Short Slot",
+   "typeId": 1,
+   "roomId": 10,
+   "timeSlotId": 102,
+   "contentIds": [
+    304,
+    305,
+    306
+   ]
+  },
+  {
+   "id": 204,
+   "name": "Opening",
+   "typeId": 5,
+   "roomId": 10,
+   "timeSlotId": 101,
+   "contentIds": [
+    307
+   ]
+  },
+  {
+   "id": 205,
+   "name": "No Slot",
+   "typeId": 4,
+   "roomId": 10,
+   "contentIds": [
+    308
+   ]
+  }
+ ],
+ "events": [
+  {
+   "id": 400,
+   "name": "Video Presentations (Papers)",
+   "typeId": 7,
+   "roomId": 11,
+   "startDate": 1776078900000,
+   "endDate": 1776078900000,
+   "contentIds": [
+    309
+   ]
+  }
+ ],
+ "contents": [
+  {
+   "id": 300,
+   "typeId": 1,
+   "title": "Best Thing",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-300",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    200
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Best Thing.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      },
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst B",
+       "dsl": ""
+      }
+     ]
+    },
+    {
+     "personId": 2,
+     "affiliations": []
+    }
+   ],
+   "award": "BEST_PAPER",
+   "durationOverride": 20,
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/1.300"
+    },
+    "Presentation Video": {
+     "title": "Presentation Video",
+     "type": "video",
+     "url": "https://youtu.be/x"
+    }
+   }
+  },
+  {
+   "id": 301,
+   "typeId": 1,
+   "title": "Honorable Thing",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-301",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    200
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Honorable Thing.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ],
+   "award": "HONORABLE_MENTION"
+  },
+  {
+   "id": 302,
+   "typeId": 1,
+   "title": "No Abstract",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-302",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    200
+   ],
+   "eventIds": [],
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 303,
+   "typeId": 3,
+   "title": "A Poster",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-303",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    201,
+    202
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of A Poster.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 304,
+   "typeId": 1,
+   "title": "Short One",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-304",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    203
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Short One.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 305,
+   "typeId": 1,
+   "title": "Short Two",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-305",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    203
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Short Two.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 306,
+   "typeId": 1,
+   "title": "Short Three",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-306",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    203
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Short Three.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 307,
+   "typeId": 5,
+   "title": "Opening Keynote",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-307",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [
+    "keynote"
+   ],
+   "keywords": [
+    "keynote"
+   ],
+   "sessionIds": [
+    204
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Opening Keynote.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 308,
+   "typeId": 4,
+   "title": "A Workshop",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-308",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    205
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of A Workshop.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 309,
+   "typeId": 1,
+   "title": "Video Only",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-309",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [],
+   "eventIds": [
+    400
+   ],
+   "abstract": "Abstract of Video Only.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 310,
+   "typeId": 6,
+   "title": "Mystery Item",
+   "recognitionIds": [],
+   "isBreak": false,
+   "importedId": "chi26-310",
+   "source": "PCS",
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    200
+   ],
+   "eventIds": [],
+   "abstract": "Abstract of Mystery Item.",
+   "authors": [
+    {
+     "personId": 1,
+     "affiliations": [
+      {
+       "country": "",
+       "state": "",
+       "city": "",
+       "institution": "Inst A",
+       "dsl": ""
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
