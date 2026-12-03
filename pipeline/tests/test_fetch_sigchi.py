@@ -131,3 +131,10 @@ def test_run_writes_both_files(tmp_path):
     run("testconf", file=FIXTURES / "sigchi_program.json", root=tmp_path)
     assert len(json.loads((conf / "data" / "papers.raw.json").read_text())) == 11
     assert len(json.loads((conf / "data" / "sessions.json").read_text())) == 7
+
+
+def test_only_web_links(program):
+    bad = json.loads(json.dumps(program))
+    bad["contents"][0]["addons"]["Presentation Video"]["url"] = "javascript:alert(1)"
+    links = by_id(build_papers(bad, SIGCHI))["300"]["links"]
+    assert links == [{"label": "ACM DL", "url": "https://doi.org/10.1145/1.300"}]

@@ -9,6 +9,7 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from pipeline.changes import diff_papers, format_changes
 from pipeline.fetch_ieeevis import ROOT, _read_previous, assign_short_ids, fetch_cached, write_atomic
@@ -101,12 +102,17 @@ def _earliest_session(p: _Program, content: dict) -> dict | None:
     return min(sessions, key=lambda s: (p.slot(s) or {}).get("startDate", float("inf")))
 
 
+def _web_url(url) -> bool:
+    return isinstance(url, str) and urlparse(url).scheme in ("http", "https")
+
+
 def _links(content: dict) -> list[dict]:
+    """The DOI and video links; only http(s), since the site puts them in hrefs."""
     addons = content.get("addons") or {}
     return [
-        {"label": LINK_LABELS[key], "url": addons[key]["url"]}
-        for key in LINK_LABELS
-        if (addons.get(key) or {}).get("url")
+        {"label": label, "url": addons[key]["url"]}
+        for key, label in LINK_LABELS.items()
+        if _web_url((addons.get(key) or {}).get("url"))
     ]
 
 
