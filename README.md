@@ -99,7 +99,7 @@ Builds with `CONFERENCE=ieeevis2026`, rsyncs `dist/` to `<DEPLOY_ROOT>/<deployDi
 | `city` | The social card | Change |
 | `baseUrl`, `listingUrl`, `sessionsUrl` | Where the fetchers read the program | Contain `/year/2026/`: change |
 | `projections` | DR methods to precompute (`umap`, `tsne`, `pca`) | Keep |
-| `clusters` | Topic clusters: `minClusterSize`, `minSamples`, `stopWords`, `selectionMethod` (`eom`, the default, or `leaf` when the map is one big continent and `eom` finds only a few topics, as on CHI 2026) | `stopWords` has `"2026"`: change; tune sizes if the topics look too coarse or fine |
+| `clusters` | Topic clusters: `minClusterSize`, `minSamples`, `stopWords`, `selectionMethod` (`eom`, the default, or `leaf` for few topics on a map that is one big continent), `types` (cluster only these item types, e.g. `["paper", "journal"]`; others get their nearest topic), `space` (`map`, the default, or `embedding`: a 5-D UMAP of the embeddings, tighter topics; CHI 2026 uses it), `labelOverrides` (`{"<word list>": "<name>"}`) | `stopWords` has `"2026"`: change; tune sizes if the topics look too coarse or fine |
 | `shortLabels` | Map labels: `enabled`, LM Studio `model` and `baseUrl`, `weakLabels`, `labelOverrides` | **Empty `weakLabels` and `labelOverrides`**: they name this year's labels and paper ids |
 | `excludeTypeLabels` | Paper types left out of the map and list (keynotes, plenaries) | Check against the new program's type labels |
 | `defaultTypes` | Type ids Explore's Type filter starts with | Check the type ids still exist |
