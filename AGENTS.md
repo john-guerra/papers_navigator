@@ -51,6 +51,7 @@ scripts/deploy.sh ieeevis2026       # publishes to johnguerra.co — ask John fi
 - Facets with no values in a conference's data are hidden (`hasFacetValues` in `src/lib/filters.js`): CHI has no keywords, so no Keyword facet and numbered topics fall back to their c-TF-IDF terms. Live's Discussion feed and post hashtag come from config `social`.
 - Conference switcher (`src/lib/conferenceSwitch.js`, the header is a function of the page): links are each conference's absolute `siteUrl` + the same page, with `target="_self"`. Framework rewrites a relative `../<folder>/` into its own root and opens absolute links in a new tab otherwise.
 - Vega-Lite interval brushes: drive them in tests with `view.signal("drag_x", …)`/`drag_y`, not `drag`.
+- Vega event-stream filters can't read signals or params: `pointerdown[event.shiftKey || selectMode]` compiles but throws `_ is not defined` whenever `||` reaches `selectMode`, so the stream silently never fires (#234). Mark the DOM event in a capture listener instead (`event.selectRegion = true`) and filter on that. A test that only inspects the spec's strings can't catch this: drive the gesture (dispatch `pointerdown` on the plot's `path.background`, which carries a Vega item, then moves) and assert the result, e.g. `widget.brush()` (see `test/mapZoomWidget.test.js`).
 
 ## Product docs
 
