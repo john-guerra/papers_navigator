@@ -2,6 +2,7 @@
 // the landing page listing conferences and redirects from legacy URLs.
 // CLI: node scripts/landing.js landing <outFile> | redirect <url> <outFile>
 import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const escape = (s) =>
@@ -62,13 +63,17 @@ export function redirectHtml(url) {
 `;
 }
 
-async function allConfigs() {
-  const dir = fileURLToPath(new URL("../conferences/", import.meta.url));
-  const ids = await readdir(dir);
+/** Every conference's config: one per folder in `dir` (files such as .DS_Store are skipped). */
+export async function allConfigs(
+  dir = fileURLToPath(new URL("../conferences/", import.meta.url)),
+) {
+  const entries = await readdir(dir, { withFileTypes: true });
   return Promise.all(
-    ids.map(async (id) =>
-      JSON.parse(await readFile(`${dir}${id}/config.json`, "utf-8")),
-    ),
+    entries
+      .filter((e) => e.isDirectory())
+      .map(async (e) =>
+        JSON.parse(await readFile(join(dir, e.name, "config.json"), "utf-8")),
+      ),
   );
 }
 
