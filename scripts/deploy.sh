@@ -14,6 +14,14 @@ CONFERENCE=${1:-ieeevis2026}
 export CONFERENCE
 config() { node -e "const c = require('./conferences/$CONFERENCE/config.json'); console.log([].concat(c.$1 ?? []).join(' '))"; }
 DEPLOY_DIR=$(config deployDir)
+# rsync --delete targets $DEPLOY_ROOT/$DEPLOY_DIR: an empty or odd value would wipe the web root
+# (every other conference). It must be <app folder>/<conference folder>, relative, no "..".
+case "$DEPLOY_DIR" in
+  ""|/*|*..*|*/|*" "*) bad=1 ;;
+  */*) bad= ;;
+  *) bad=1 ;;
+esac
+[ -z "$bad" ] || { echo "Refusing to deploy: config deployDir '$DEPLOY_DIR' must look like papersNavigator/$CONFERENCE"; exit 1; }
 LEGACY_DIRS=$(config legacyDirs)
 SSH="ssh -i $DEPLOY_SSH_KEY"
 

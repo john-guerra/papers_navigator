@@ -158,3 +158,28 @@ export function dataLicense(config) {
     sourceUrl: webUrl(license.sourceUrl) ? license.sourceUrl : null,
   };
 }
+
+/** How the offline script gets the program (About › The project): config `fetcher`. */
+export function dataSourceText(config = {}) {
+  return config.fetcher === "sigchi"
+    ? "An offline script downloads its public program file (one request; it never downloads PDFs) and turns it into the data this site ships."
+    : "An offline script reads its public program pages (cached, at most one request per second; it never downloads PDFs) and turns them into the data this site ships.";
+}
+
+const TYPE_NAMES = { paper: "papers", journal: "journal articles" };
+
+/** Where the map's topics come from (About › The project): config `clusters.space` and `types`. */
+export function topicsText(config = {}) {
+  const { space = "map", types } = config.clusters ?? {};
+  const how =
+    space === "embedding"
+      ? "HDBSCAN clustering of the papers' meaning (a 5-dimensional UMAP of their embeddings)"
+      : "HDBSCAN clustering on the map positions";
+  const names = types?.length
+    ? types.map((t) => TYPE_NAMES[t] ?? `${t}s`)
+    : null;
+  const only = names
+    ? ` Only ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} are clustered; everything else gets its closest topic.`
+    : "";
+  return `The labelled groups on the map come from ${how}, named with each group's most distinctive words (c-TF-IDF).${only}`;
+}
