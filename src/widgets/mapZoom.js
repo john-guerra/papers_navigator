@@ -234,6 +234,34 @@ export function attachZoom(
     { passive: false },
   );
 
+  // Safari's trackpad pinch arrives as GestureEvents, not ctrl + wheel: d3-zoom ignores them and
+  // Safari would zoom the whole page (#243). Zoom the map by the gesture's scale (cumulative
+  // from gesturestart) around the pointer. iOS fires them during a two-finger touch too, which
+  // d3-zoom already zooms: then they're only kept from zooming the page.
+  let fingers = 0;
+  const onTouches = (event) => (fingers = event.touches?.length ?? 0);
+  for (const type of ["touchstart", "touchend", "touchcancel"])
+    // Capture: d3-zoom stops a two-finger touchstart from going any further
+    node.addEventListener(type, onTouches, { passive: true, capture: true });
+  let gestureK = 1;
+  const onGesture = (event) => {
+    event.preventDefault();
+    if (fingers || moving()) return;
+    if (event.type === "gesturestart") {
+      gestureK = zoomTransform(node).k;
+      return;
+    }
+    if (event.type !== "gesturechange" || !(event.scale > 0)) return;
+    const k = Math.min(MAX_ZOOM, Math.max(1, gestureK * event.scale));
+    const r = node.getBoundingClientRect();
+    selection.call(behavior.scaleTo, k, [
+      event.clientX - r.left,
+      event.clientY - r.top,
+    ]);
+  };
+  for (const type of ["gesturestart", "gesturechange", "gestureend"])
+    node.addEventListener(type, onGesture, { passive: false });
+
   node.addEventListener("keydown", (event) => {
     // ⌘/Ctrl/Alt combinations stay the browser's (page zoom, history)
     if (event.metaKey || event.ctrlKey || event.altKey || moving()) return;

@@ -615,3 +615,54 @@ describe("keyboard (#236)", () => {
     expect(key(el, "0", { ctrlKey: true })).toBe(false);
   });
 });
+
+describe("Safari trackpad pinch (#243)", () => {
+  // Safari sends GestureEvents (not ctrl + wheel) for a trackpad pinch: scale is cumulative
+  const gesture = (el, type, scale, extra = {}) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { scale, clientX: 200, clientY: 150, ...extra });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("zooms the map, never the page", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    expect(gesture(el, "gesturestart", 1)).toBe(true);
+    expect(gesture(el, "gesturechange", 1.5)).toBe(true);
+    expect(gesture(el, "gesturechange", 3)).toBe(true);
+    expect(gesture(el, "gestureend", 3)).toBe(true);
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(3);
+  });
+
+  it("pinching in at 1× still never zooms the page", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    gesture(el, "gesturestart", 1);
+    expect(gesture(el, "gesturechange", 0.5)).toBe(true);
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(1);
+  });
+
+  it("on iPhone and iPad (fingers on the screen) d3-zoom's touch pinch does the zooming, not this", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    // Two fingers down, as d3-zoom sees them (it tracks each by identifier)
+    const fingers = [
+      { identifier: 0, clientX: 150, clientY: 150 },
+      { identifier: 1, clientX: 250, clientY: 150 },
+    ];
+    const touchEvent = (type, touches, changed) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { touches, changedTouches: changed });
+      el.querySelector("path.background").dispatchEvent(event);
+    };
+    touchEvent("touchstart", fingers, fingers);
+    gesture(el, "gesturestart", 1);
+    expect(gesture(el, "gesturechange", 3)).toBe(true);
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(1);
+    touchEvent("touchend", [], fingers);
+  });
+});
