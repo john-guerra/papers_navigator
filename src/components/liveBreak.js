@@ -1,5 +1,6 @@
 import { html } from "htl";
 import { formatDay, formatTime } from "../lib/time.js";
+import { hostName } from "../lib/about.js";
 import {
   rankSessions,
   sessionNoteId,
@@ -44,7 +45,7 @@ export function livePaperRow(p, { mineIds, detailsHref, onOpen, toggles }) {
   </li>`;
 }
 
-/** "Details on ieeevis.org ↗" for a session without papers (plenary, panel, meetup). */
+/** "Details on <program site> ↗" for a session without papers (plenary, panel, meetup). */
 export function eventLink(session) {
   return /^https?:\/\//i.test(session.event?.url ?? "")
     ? html`<p class="live-event-note">
@@ -53,7 +54,7 @@ export function eventLink(session) {
           href=${session.event.url}
           target="_blank"
           rel="noopener"
-          >Details on ieeevis.org ↗</a
+          >Details on ${hostName(session.event.url)} ↗</a
         >
       </p>`
     : "";

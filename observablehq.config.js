@@ -2,8 +2,14 @@ import { loadConferenceConfig } from "./src/lib/conference.js";
 import { footerHtml } from "./src/lib/footer.js";
 import { appHeadLinks } from "./src/lib/webManifest.js";
 import { pageMeta } from "./src/lib/seo.js";
+import {
+  conferenceSwitchHtml,
+  loadAllConferenceConfigs,
+} from "./src/lib/conferenceSwitch.js";
 
 const conference = await loadConferenceConfig();
+// For the brand's conference switcher (src/lib/conferenceSwitch.js)
+const conferences = await loadAllConferenceConfigs();
 
 export default {
   // Search results and tabs read "Explore | IEEE VIS 2026 Papers Navigator" (the navbar keeps
@@ -81,13 +87,34 @@ ${appHeadLinks(conference)}
   };
   for (const a of document.querySelectorAll(".navbar-links a, .tabbar a"))
     if (page(new URL(a.href).pathname) === page(location.pathname)) a.setAttribute("aria-current", "page");
+  // The conference switcher (a details menu) closes on Escape or a click outside it; Escape from
+  // inside it puts focus back on its button, not on a link that is now hidden
+  const closeSwitch = (event) => {
+    const open = document.querySelector(".conference-switch[open]");
+    if (!open || !(event.key === "Escape" || (event.type === "click" && !open.contains(event.target)))) return;
+    const hadFocus = open.contains(document.activeElement);
+    open.open = false;
+    if (event.key !== "Escape") return;
+    // This Escape was the menu's: the page's own Escape handlers (Explore's panels) don't get it
+    event.stopImmediatePropagation();
+    if (hadFocus) open.querySelector("summary").focus();
+  };
+  document.addEventListener("click", closeSwitch);
+  // Capture on window: runs before any page handler
+  addEventListener("keydown", closeSwitch, true);
+  // A page restored by the back button comes back as it was left, menu open included
+  addEventListener("pageshow", () => {
+    const open = document.querySelector(".conference-switch[open]");
+    if (open) open.open = false;
+  });
 </script>`,
   // No left sidebar; a Bootstrap-style navbar instead. On phones (< 640px) its links move to a
   // bottom tab bar (DESIGN.md → Nav bar); the Options button is revealed by pages that have
   // options (Explore). Both badges show the My Papers count (src/components/badge.js).
+  // A function of the page: the brand's conference switcher links to this page elsewhere.
   sidebar: false,
-  header: `<nav class="navbar" aria-label="Main">
-  <a class="navbar-brand" href="./">${conference.name} Papers</a>
+  header: ({ path }) => `<nav class="navbar" aria-label="Main">
+  ${conferenceSwitchHtml(conference, conferences, path)}
   <div class="navbar-links">
     <a href="./">Explore</a>
     <a href="./my-papers">My Papers <span class="badge-my-papers" hidden></span></a>

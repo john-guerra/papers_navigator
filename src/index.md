@@ -31,10 +31,12 @@ import { animationControl } from "./components/animationControl.js";
 import { createNeighbourIndex, createNeighbourSettings, shouldUnpinOnEscape } from "./lib/neighbours.js";
 import { createLazyEmbeddings } from "./lib/lazyEmbeddings.js";
 import { neighboursControl, neighboursPanel } from "./components/neighbours.js";
-import { applyFilters, filterAccessor, typeNames } from "./lib/filters.js";
+import { applyFilters, filterAccessor, hasFacetValues, selectedFacets, typeNames } from "./lib/filters.js";
 import { clusterLabels } from "./lib/clusters.js";
 import { facetStrip } from "./widgets/facetStrip.js";
 import { BrushableScatterPlot, topCategories } from "./widgets/brushableScatterPlot.js";
+import { MapOverview } from "./widgets/mapOverview.js";
+import { mapZoomControls } from "./components/mapZoomControls.js";
 import { bindMyPapersBadge } from "./components/badge.js";
 import { relevanceControl } from "./widgets/relevanceControl.js";
 import { LEVEL_NAMES } from "./lib/relevanceLevels.js";
@@ -108,7 +110,9 @@ const research = Generators.input(researchStore);
 const researchVectorCache = createVectorCache(conference.id);
 const typeLabels = typeNames(papers, conference.typeNames);
 // Topic clusters (#25) exist only if the pipeline computed them for this conference
-const hasTopics = papers.some((p) => p.clusterLabel);
+const hasTopics = hasFacetValues(papers, "topics");
+// No Keyword facet for a program without keywords (CHI 2026)
+const hasKeywords = hasFacetValues(papers, "keywords");
 // The view (search, filters, options) lives in the URL (#92): read once here, kept in step below
 const { start: urlStart, explicitQuery, sync: urlSync } = startExploreUrl({ papers, conference, typeLabels, hasTopics });
 invalidation.then(urlSync.stop);
@@ -143,13 +147,13 @@ invalidation.then(rememberIntro(document.querySelector("details.lede")));
   ${facetsInput}
   ${chipsRow}
   ${relevanceInput ?? ""}
-  <div class="map-actions"><span id="map-caption" class="map-caption"></span>${mapToggle}${selectRegionButton}</div>
+  <div class="map-actions"><span id="map-caption" class="map-caption"></span>${mapToggle}${selectRegionButton}${zoomSlot}</div>
 </section>
 <section id="explore-map" class="explore-map">
   <div class="map-stage">
   ${mapInput}
   <p id="query-live" class="sr-only" aria-live="polite"></p>
-  <div class="map-controls">${colorByInput}${topicLabelsInput ?? ""}${paperLabelsInput}<span class="map-legend-note"><span class="ring" aria-hidden="true"></span> In My Papers</span>${overlayNote}${keywordNote}</div>
+  <div class="map-controls">${colorByInput}${topicLabelsInput ?? ""}${paperLabelsInput}<span class="map-legend-note"><span class="ring" aria-hidden="true"></span> In My Papers</span>${overlayNote}${keywordNote}${overviewSlot}</div>
   ${neighboursCard}
   </div>
 </section>
@@ -417,7 +421,7 @@ const facetsInput = facetStrip(papers, {
     facet("awards", "Award", { format: awardLabel, search: false, sort: (a, b) => awardOrder.indexOf(a.value) - awardOrder.indexOf(b.value) }),
     facet("authors", "Author"),
     facet("affiliations", "Institution"),
-    facet("keywords", "Keyword"),
+    ...(hasKeywords ? [facet("keywords", "Keyword")] : []),
     ...(hasTopics ? [facet("topics", "Topic")] : []),
     facet("sessions", "Session"),
   ],
@@ -453,7 +457,8 @@ const facetSelection = Generators.input(facetsInput);
 ```
 
 ```js
-const { types, authors, affiliations, keywords, sessions, topics = [], days = [], awards = [] } = facetSelection;
+// Every facet a list, also those this conference doesn't show (CHI: no keywords)
+const { types, authors, affiliations, keywords, sessions, topics, days, awards } = selectedFacets(facetSelection);
 ```
 
 ```js
@@ -548,6 +553,7 @@ advancedDr.addEventListener("toggle", async () => {
     currentProjection: () => mapState.projection,
     format: formatProjection,
     clusterDefaults: conference.clusters,
+    hasKeywords,
   });
   panel.addEventListener("input", () => setLive(panel.value));
   mapState.panel = panel;
@@ -614,8 +620,12 @@ const setMapHidden = (hidden) => {
 mapToggle.onclick = () => setMapHidden(!layout.classList.contains("hide-map"));
 setMapHidden(!urlSync.state.map);
 const selectRegionButton = html`<button class="btn-secondary select-region" aria-pressed="false">Select region</button>`;
+// Zoom (spec 2026-12-03-map-zoom): the buttons and hint, and the overview, filled per map below
+const zoomSlot = html`<span class="map-zoom-slot"></span>`;
+const overviewSlot = html`<span class="map-overview-slot"></span>`;
 const setSelectMode = (on) => {
   layout.classList.toggle("select-mode", on);
+  mapState.map?.zoom?.setSelectMode(on);
   selectRegionButton.setAttribute("aria-pressed", String(on));
   selectRegionButton.textContent = on ? "Drag on the map to select…" : "Select region";
 };
@@ -751,6 +761,9 @@ const mapInput = await BrushableScatterPlot(positioned, {
   from: previousMap,
   animate: mapAnimation(animationStore.value, { projectionChanged, stageOf: hasTopics ? (d) => d.cluster : null }),
   brush: keptBrush,
+  // Zoom and pan (drag pans; Shift + drag or Select region selects); a new projection starts at 1×
+  zoom: true,
+  resetZoom: projectionChanged,
   // Nearest neighbours (#102) among the papers on the map; settings follow the store live
   neighbours: ((shownIds) => ({ similar: (id, k) => neighbourIndex.nearest(id, k, shownIds), ...neighbourStore.value, pinned: neighbourState.pinned }))(new Set(positioned.map((p) => p.id))),
   // Where the search / My research lands (#100), placed below with placeQuery
@@ -769,6 +782,32 @@ else Object.assign(mapState, { map: mapInput, shown: projectionKey, reset: mapRe
 // The phone caption (#132): the map's title, short enough to share the row with its buttons
 if (!mapRun.superseded) document.getElementById("map-caption").textContent = `${positioned.length} papers${hasQuery ? ` · ${researchMode ? "My research" : query}` : ""}`;
 const map = Generators.input(mapInput);
+```
+
+```js
+// Zoom controls, hint and overview for this map (spec 2026-12-03-map-zoom); Escape ends Select region
+if (mapInput.zoom) {
+  const phone = matchesMedia(PHONE_QUERY);
+  const ow = phone ? 100 : 160;
+  // No color scale before a search (Color by similarity): Vega throws for an unknown scale
+  const sc = colorField ? (() => { try { return mapInput.view.scale("color"); } catch { return null; } })() : null;
+  const hues = colorField && colorField !== "score" ? new Set(topCategories(withLiveClusters(papers), colorField)) : null;
+  const overview = MapOverview(positioned, {
+    extent: mapInput.zoom.extent(),
+    width: ow,
+    height: Math.round((ow * mapH) / mapW),
+    // The papers in color in their hue (score: the similarity ramp); the rest dim
+    color: (d) => (!sc || !colorField ? null : colorField === "score" ? sc(d.score) : hues?.has(d[colorField]) ? sc(d[colorField]) : null),
+  });
+  overview.value = mapInput.zoom.window();
+  const controls = mapZoomControls(mapInput, { overview, phone, mac: /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) });
+  zoomSlot.replaceChildren(controls.buttons, controls.hint);
+  overviewSlot.replaceChildren(overview);
+  mapInput.zoom.setSelectMode(layout.classList.contains("select-mode"));
+  const onEscape = (event) => event.key === "Escape" && layout.classList.contains("select-mode") && setSelectMode(false);
+  document.addEventListener("keydown", onEscape);
+  invalidation.then(() => (controls.dispose(), document.removeEventListener("keydown", onEscape)));
+}
 ```
 
 ```js
@@ -1082,6 +1121,8 @@ if (splitRoom != null) {
 {
   const phone = matchMedia(PHONE_QUERY);
   const onTap = (event) => {
+    // A zoomable map takes touches itself (pinch; taps pin like clicks on desktop)
+    if (mapState.map?.zoom) return;
     if (!phone.matches || layout.classList.contains("select-mode")) return;
     // Taps on controls in the map area (Color by, labels) aren't point taps
     if (event.target.closest("button, select, input, label, a")) return;

@@ -2,7 +2,12 @@ import { mkdtemp, readFile, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { copyFonts, copyStatic, staticFiles } from "../scripts/copyStatic.js";
+import {
+  copyCards,
+  copyFonts,
+  copyStatic,
+  staticFiles,
+} from "../scripts/copyStatic.js";
 
 describe("copyStatic (#18)", () => {
   it("lists the conference's og image", () => {
@@ -30,6 +35,20 @@ describe("copyStatic (#18)", () => {
     await writeFile(join(root, "src", "og.png"), "png");
     await copyStatic(["og.png"], join(root, "src"), join(root, "dist"));
     expect(await readFile(join(root, "dist", "og.png"), "utf8")).toBe("png");
+  });
+  it("copies the cards that exist and reports the missing ones", async () => {
+    const root = await mkdtemp(join(tmpdir(), "copy-cards-"));
+    await mkdir(join(root, "src"));
+    await mkdir(join(root, "dist"));
+    await writeFile(join(root, "src", "a.png"), "png");
+    expect(
+      await copyCards(
+        ["a.png", "b.png"],
+        join(root, "src"),
+        join(root, "dist"),
+      ),
+    ).toEqual(["b.png"]);
+    expect(await readFile(join(root, "dist", "a.png"), "utf8")).toBe("png");
   });
 });
 

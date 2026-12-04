@@ -33,6 +33,31 @@ export function filterAccessor(name) {
   return ACCESSORS[FILTER_FACETS[name]];
 }
 
+/** Whether any paper has a value for a filter option (e.g. "keywords"): CHI has no keywords. */
+export function hasFacetValues(papers, name) {
+  const values = filterAccessor(name);
+  return papers.some((paper) => values(paper).length > 0);
+}
+
+const FACET_NAMES = [
+  "types",
+  "authors",
+  "affiliations",
+  "keywords",
+  "sessions",
+  "topics",
+  "days",
+  "awards",
+];
+
+/** The facet strip's selection with a list for every facet: a facet a conference doesn't show
+ * (CHI has no Keyword facet) is missing from it, and would be undefined. */
+export function selectedFacets(selection = {}) {
+  return Object.fromEntries(
+    FACET_NAMES.map((name) => [name, selection?.[name] ?? []]),
+  );
+}
+
 export function facetValues(papers, key) {
   const counts = new Map();
   for (const paper of papers) {

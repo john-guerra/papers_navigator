@@ -55,18 +55,30 @@ describe("topics filter", () => {
 });
 
 describe("wrapLabel", () => {
-  it("breaks topic labels after each comma, then at about 18 characters", () => {
+  it("wraps topic labels at about 18 characters, commas staying with their word", () => {
     expect(wrapLabel("Topological, dimensionality reduction")).toEqual([
       "Topological,",
       "dimensionality",
       "reduction",
     ]);
     expect(wrapLabel("Graph, semantic, spatial")).toEqual([
-      "Graph,",
-      "semantic,",
+      "Graph, semantic,",
       "spatial",
     ]);
+    expect(wrapLabel("Creative, generative, GenAI")).toEqual([
+      "Creative,",
+      "generative, GenAI",
+    ]);
+    expect(wrapLabel("Haptic, touch, tactile")).toEqual([
+      "Haptic, touch,",
+      "tactile",
+    ]);
+    expect(wrapLabel("Gaze Autonomy")).toEqual(["Gaze Autonomy"]);
     expect(wrapLabel("Uncertainty")).toEqual(["Uncertainty"]);
+    expect(wrapLabel("Supercalifragilisticexpialidocious words")).toEqual([
+      "Supercalifragilisticexpialidocious",
+      "words",
+    ]);
     expect(wrapLabel("Visual analytics for climate data")).toEqual([
       "Visual analytics",
       "for climate data",
@@ -163,7 +175,8 @@ describe("cullLabels inside the plot", () => {
     const [edge, middle] = cullLabels(
       [
         { text: "Volume, rendering, neural", x: 100, y: 50 },
-        { text: "Middle", x: 50, y: 50 },
+        // Clear of the edge label once it wraps to two wider lines
+        { text: "Middle", x: 15, y: 50 },
       ],
       { width: 300, height: 200, xDomain: [0, 100], yDomain: [0, 100] },
     );
@@ -196,7 +209,8 @@ describe("scatterSpec topic labels", () => {
     const texts = spec.layer.filter((l) => l.mark.type === "text");
     expect(texts).toHaveLength(2);
     const [halo, ink] = texts;
-    expect(halo.data.values).toEqual([
+    expect(halo.data).toEqual({ name: "topicLabels" });
+    expect(spec.datasets.topicLabels).toEqual([
       {
         text: "Topic 0",
         lines: ["Topic 0"],
@@ -228,9 +242,8 @@ describe("scatterSpec topic labels", () => {
       width: 400,
       height: 300,
     });
-    const [halo] = spec.layer.filter((l) => l.mark.type === "text");
-    expect(halo.data.values[0].__dx).toBeLessThan(0);
-    expect(halo.data.values[0].__dy).toBeGreaterThan(0);
+    expect(spec.datasets.topicLabels[0].__dx).toBeLessThan(0);
+    expect(spec.datasets.topicLabels[0].__dy).toBeGreaterThan(0);
   });
 
   it("has no text layers without labels", () => {

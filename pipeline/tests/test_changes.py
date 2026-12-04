@@ -286,3 +286,11 @@ def test_run_tolerates_a_truncated_previous_raw_file(fake_site, capsys):
     changes = run("test")
     assert len(changes["added"]) == 2
     assert "not valid JSON" in capsys.readouterr().out
+
+
+def test_fetch_cached_can_name_its_cache_file(tmp_path, fake_get):
+    """The SIGCHI program is one JSON file: cached as program.json, not under a URL hash."""
+    fake_get(StreamedResponse("https://example.org/program", "application/json", body=b'{"a": 1}'))
+    text = fetch_cached("https://example.org/program", tmp_path, refresh=True, name="program.json")
+    assert text == '{"a": 1}'
+    assert [p.name for p in tmp_path.iterdir()] == ["program.json"]

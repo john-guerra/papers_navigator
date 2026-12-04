@@ -4,10 +4,11 @@ toc: false
 ---
 
 ```js
-import { STORAGE_ITEMS, conferenceDateRange, hostName } from "./lib/about.js";
+import { STORAGE_ITEMS, conferenceDateRange, dataLicense, hostName } from "./lib/about.js";
 import { bindMyPapersBadge } from "./components/badge.js";
 import { createFollowedStore } from "./lib/followed.js";
 import { createMyPapers, createRulesStore } from "./lib/rules.js";
+import { hasFacetValues } from "./lib/filters.js";
 ```
 
 ```js
@@ -20,10 +21,17 @@ const papers = FileAttachment("data/papers.json").json();
 // The navbar's My Papers count, like every other page
 const store = createMyPapers({ followed: createFollowedStore(conference.id), rules: createRulesStore(conference.id), papers });
 invalidation.then(bindMyPapersBadge(store));
+// CHI programs list no keywords: About then mentions none
+const hasKeywords = hasFacetValues(papers, "keywords");
 const sourceHost = hostName(conference.listingUrl ?? conference.baseUrl);
 const dates = conferenceDateRange(conference.days);
 // A fresh element per use (a node can only be in one place)
 const sourceLink = () => html`<a href=${conference.baseUrl} target="_blank" rel="noopener">${sourceHost}</a>`;
+// The program data's license, when the config states one (CHI: CC BY-NC-SA 4.0)
+const license = dataLicense(conference);
+const licenseNote = license
+  ? html` The ${license.sourceUrl ? html`<a href=${license.sourceUrl} target="_blank" rel="noopener">${license.source}</a>` : license.source} data is shared under <a href=${license.url} target="_blank" rel="noopener">${license.name}</a>, and so is this site's copy of it.`
+  : "";
 const storageTable = html`<table class="about-storage">
   <thead><tr><th>Stored as</th><th>What it holds</th></tr></thead>
   <tbody>${STORAGE_ITEMS.map((d) => html`<tr><td><code>${d.key.replace("<id>", conference.id)}</code></td><td>${d.what}</td></tr>`)}</tbody>
@@ -81,7 +89,7 @@ const storageTable = html`<table class="about-storage">
 Papers Navigator is an open-source explorer for a conference program: search by meaning, a map of similar papers, filters, and a personal schedule (My Papers) that works on a phone at the venue.
 
 - **One codebase, one configuration per conference.** Everything specific to ${conference.name} (name, days, timezone, program website, example searches) lives in one configuration file, so the same app can serve other conferences.
-- **Data.** The program comes from the conference website, ${sourceLink()}. An offline script reads its public program pages (cached, at most one request per second; it never downloads PDFs) and turns them into the data this site ships. Times are shown in the conference timezone.
+- **Data.** The program comes from the conference website, ${sourceLink()}. An offline script reads its public program pages (cached, at most one request per second; it never downloads PDFs) and turns them into the data this site ships. Times are shown in the conference timezone.${licenseNote}
 - **Search by meaning.** Each paper's title and abstract was turned into a list of 384 numbers (an *embedding*) with the open MiniLM language model (all-MiniLM-L6-v2). When you search, the same model runs in your browser to embed your words, and papers are ranked by how close their embeddings are to yours. Your search never leaves your device.
 - **The map.** UMAP (also t-SNE and PCA) squeezes those 384 numbers into two, so similar papers sit close together. Positions are computed ahead of time; the Advanced options can compute more in your browser.
 - **Topics.** The labelled groups on the map come from HDBSCAN clustering on the map positions, named with each group's most distinctive words (c-TF-IDF).
@@ -137,7 +145,7 @@ Explore is the home page: a search box, filters, a map of the whole program and 
 
 ### Filter the program
 
-- The facet buttons under the search narrow the matching papers: **Type** (main tracks by default), **Author**, **Institution**, **Keyword**, **Topic** and **Session**. Each opens a list with counts among the matching papers and a search box.
+- The facet buttons under the search narrow the matching papers: **Type** (main tracks by default), **Author**, **Institution**, ${hasKeywords ? "**Keyword**, " : ""}**Topic** and **Session**. Each opens a list with counts among the matching papers and a search box.
 - An active facet shows its value on the button; its ✕ clears it. **Clear all** empties the search and the map region; in the filters it goes back to Main tracks.
 - Constraints that aren't facets (your search, a map region) appear as chips with a ✕.
 - On a phone the facets fold into one **Filters (n)** button.
@@ -149,7 +157,8 @@ Every dot is a paper; similar papers sit close together.
 
 - **Hover** near a dot for its title, authors, type, session and topic (and similarity after a search); the tooltip follows the nearest point, so you don't have to hit the dot exactly.
 - **Click or tap** a dot to open its details.
-- **Select a region** to keep only the papers inside it: drag on the map on a laptop. On a phone the map never captures scrolling, so tap **Select region** first, then drag. The region becomes a chip ("Map region ✕").
+- **Zoom and move the map:** ⌘/Ctrl + scroll, a trackpad pinch or two fingers zoom; drag to move it; **+**, **−** and **Reset zoom** sit above the map, and the small overview under it shows where you are (click it to jump). More topic and paper labels appear as you zoom in.
+- **Select a region** to keep only the papers inside it: tap **Select region**, then drag (or Shift + drag on a laptop). The region becomes a chip ("Map region ✕"); a click on empty map space also clears it.
 - **Color by** Similarity (after a search; the legend in the corner runs from 0% to 60%+ similarity and a color means the same % in every search; 30% is marked "Good" when it is the search's Good level), Type, Room, Session or Topic.
 - **Topic labels** name the groups of similar papers; turn them off with the toggle under the map.
 - A ring around a dot means it is **In My Papers**.
@@ -161,7 +170,7 @@ Every dot is a paper; similar papers sit close together.
 - Click a paper's title (in the list, in My Papers or on a researcher profile) or its dot on the map to open its details: abstract, authors and institutions, session, room and time, links, and **Related papers**. Each paper's details have their own address, so you can bookmark or send them. A copied paper title link opens just that paper, without your search and filters.
 - **Conference page ↗** opens the paper on the conference website.
 - **📝 My note:** write a note on any paper in its details (questions to ask, why it matters to you). It saves as you type, only on this device, and doesn't add the paper to My Papers; empty it or use **Delete note** to remove it. Papers with a note show “📝 Note” in the list and on researcher profiles; My Papers shows the note itself, and its search finds words in your notes. On the Live page you can also note a session without papers (a plenary, panel or meetup) while checked in to it; its card and the page's **Session notes** list show it, and you can edit it there after the session. Notes are never put in a link; Export JSON carries them to another device.
-- **Post on Bluesky** (Live page): a draft you can edit and send through your phone's share menu or Bluesky's own compose page; the site never posts and never asks for your Bluesky login. **Find on Bluesky** sends only that author's name to Bluesky's public search, when you tap it (then asks Bluesky for those accounts' public follower and post counts); the accounts you pick are remembered on this device. The page also reads @papers.ieeevis.org's public posts once per visit to link each paper's **💬 Discussion**. The site never sends your notes, ratings or My Papers; a note or rating is only in a draft if you choose to post it (Copy text & open Bluesky puts the draft in Bluesky's compose link and your clipboard).
+- **Post on Bluesky** (Live page): a draft you can edit and send through your phone's share menu or Bluesky's own compose page; the site never posts and never asks for your Bluesky login. **Find on Bluesky** sends only that author's name to Bluesky's public search, when you tap it (then asks Bluesky for those accounts' public follower and post counts); the accounts you pick are remembered on this device. ${conference.social?.feedActor ? html`The page also reads @${conference.social.feedActor}'s public posts once per visit to link each paper's <strong>💬 Discussion</strong>. ` : ""}The site never sends your notes, ratings or My Papers; a note or rating is only in a draft if you choose to post it (Copy text & open Bluesky puts the draft in Bluesky's compose link and your clipboard).
 - **Not for me and attended** (Live page, paper details): 👎 marks a paper you didn't like (instead of stars). Papers you attend are marked automatically while you're checked in to a session (5+ minutes of a talk), or by hand with ✓ Attended / I was there; they show “✓” in lists. Nothing is added to My Papers by itself: use Add to My Papers. Both stay on this device and go in Export JSON.
 - **Your rating:** 1–5 stars on any paper, in its details or on the Live page (one tap; tap the same star again to clear it). Rated papers show “★4” after their title in lists. Ratings stay on this device, are never put in a link, and Export JSON carries them to another device (on import, a rating you already have wins).
 - **Map neighbourhood:** above Related papers, a small map zoomed in around the paper (the ringed dot in the accent color). Its related papers are the darker dots. Point at a related paper (or move to it with the keyboard) to draw a line to it; if it's far away on the map, the small map zooms out to show it. Click a dot to open that paper. On Explore it uses the map's current projection; on My Papers and Researchers, the default one.
@@ -250,8 +259,8 @@ After one visit, My Papers, the itinerary, Now / Next and Researchers keep worki
 **Researchers** in the navbar lists everyone with a paper in the ${conference.name} program.
 
 - Search by name or institution (accents don't matter); click a name for their profile. Author names everywhere in the app link here too.
-- A profile shows **When they present** (with the next talk), their **Topics and keywords**, **Co-authors** and **Papers**, with ⚠ when one overlaps something in your list.
-- **Inferred topics** are clusters of papers on the map, inferred from the abstracts and labelled automatically; they aren't assigned by the conference. Click a topic or keyword (here or in a paper's details) to see its papers on Explore.
+- A profile shows **When they present** (with the next talk), their **${hasKeywords ? "Topics and keywords" : "Topics"}**, **Co-authors** and **Papers**, with ⚠ when one overlaps something in your list.
+- **Inferred topics** are clusters of papers on the map, inferred from the abstracts and labelled automatically; they aren't assigned by the conference. ${hasKeywords ? "" : `The ${conference.name} program lists no keywords, so this site has none for it. `}Click a topic${hasKeywords ? " or keyword" : ""} (here or in a paper's details) to see its papers on Explore.
 - **Watch** keeps all their papers in My Papers; **Add N to My Papers** adds the current ones once.
 
 ## Acknowledgments

@@ -299,7 +299,7 @@ export function renderAuthorProfile(
     ${anyTimed && !next ? html`<p class="muted">All their presentations are over.</p>` : ""}
     ${
       topicCounts.length || keywords.length
-        ? html`<h2>Topics and keywords</h2>
+        ? html`<h2>${topicsHeading(topicCounts.length, keywords.length)}</h2>
             ${countChips(topicCounts, "Inferred topics", "topics", 20, INFERRED_TOPIC_HINT)}
             ${countChips(keywords, "Keywords", "keywords")}`
         : ""
@@ -350,4 +350,10 @@ function blueskyLine(handles = []) {
     )}
     <span class="muted">(as listed on the conference page)</span>
   </p>`;
+}
+
+/** The profile's topics section title: only what it shows (CHI programs list no keywords). */
+export function topicsHeading(topicCount, keywordCount) {
+  if (topicCount && keywordCount) return "Topics and keywords";
+  return topicCount ? "Topics" : "Keywords";
 }

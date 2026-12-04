@@ -17,7 +17,7 @@ let detailsUid = 0;
 
 /**
  * "Post" on Bluesky (#203 Stage C): an editable draft for `paper` ("<title>" by <authors>
- * ★★★★ <note>, a link, #ieeevis) with a live "n / 300" count; the link is the conference page
+ * ★★★★ <note>, a link, the conference's `hashtag`) with a live "n / 300" count; the link is the conference page
  * or this tool's (`linkSetting`, remembered); each author can be looked up on Bluesky (their
  * name is the only thing sent, and only on tap) and you pick the right account, never
  * automatically (`handles`, remembered by name). A handle the conference lists next to an
@@ -34,6 +34,7 @@ export function renderPostPanel(
     handles,
     linkSetting,
     discussionUrl = null,
+    hashtag = "",
     fetch = globalThis.fetch,
     share = globalThis.navigator ?? {},
     open = (...args) => globalThis.open?.(...args),
@@ -92,6 +93,7 @@ export function renderPostPanel(
       rating: now(rating),
       note: now(note),
       link: linkSetting.value && toolLink ? toolLink : (paper.url ?? ""),
+      hashtag,
     }).text;
   const recount = () => {
     const n = graphemes(area.value);

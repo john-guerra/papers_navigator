@@ -151,3 +151,107 @@ def test_run_is_idempotent(tmp_path):
     first = (conf / "data" / "papers.json").read_bytes()
     clusters.run("testconf", root=tmp_path)
     assert (conf / "data" / "papers.json").read_bytes() == first
+
+
+def test_leaf_selection_splits_a_continent_into_its_parts():
+    """CHI 2026's map is one large continent: the default ("eom") keeps it whole, "leaf" finds its parts."""
+    rng = np.random.default_rng(0)
+    xy = np.vstack([rng.normal((x, 0), 0.3, (20, 2)) for x in (0, 2.5)] + [rng.normal((40, 0), 0.3, (40, 2))])
+    default = clusters.cluster_points(xy, min_cluster_size=8, min_samples=3)
+    leaf = clusters.cluster_points(xy, min_cluster_size=8, min_samples=3, selection_method="leaf")
+    assert leaf.max() > default.max()
+    labels, _ = clusters.compute([{"title": f"Layout{i % 9} graph{i % 4}", "abstract": f"Network{i % 5} drawing{i % 3}"} for i in range(len(xy))], xy,
+                                 {"minClusterSize": 8, "minSamples": 3, "selectionMethod": "leaf"})
+    assert labels.tolist() == leaf.tolist()
+
+
+def test_unknown_selection_method_is_a_clear_config_error():
+    import pytest
+
+    with pytest.raises(ValueError, match='clusters.selectionMethod must be "eom" or "leaf"'):
+        clusters.cluster_points(blobs([20, 20]), min_cluster_size=8, min_samples=3, selection_method="leafs")
+
+
+def test_run_reapplies_committed_topic_names(tmp_path):
+    """pipeline.topic_names' names survive recomputing the topics (same papers in each)."""
+    from pipeline import topic_names
+
+    conf = make_conference(tmp_path)
+    clusters.run("testconf", root=tmp_path)
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    store = {"names": {topic_names.topic_key(papers, 0): {"name": "Graph layouts", "source": "llm"}}}
+    (conf / "data" / "topicNames.json").write_text(json.dumps(store))
+    clusters.run("testconf", root=tmp_path)
+    info = json.loads((conf / "data" / "clusters.json").read_text())
+    assert info[0]["label"] == "Graph layouts" and info[0]["autoLabel"] != "Graph layouts"
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    assert {p["clusterLabel"] for p in papers if p["cluster"] == 0} == {"Graph layouts"}
+
+
+def test_run_adds_topic_fit_when_the_embeddings_are_there(tmp_path):
+    conf = make_conference(tmp_path)
+    rng = np.random.default_rng(1)
+    emb = np.vstack([rng.normal(c, 0.1, (5, 8)) for c in (0, 3, 6)]).astype("<f4")
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    emb.tofile(conf / "data" / "embeddings.bin")
+    clusters.run("testconf", root=tmp_path, dims=8)
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    assert all(p["topicFit"][0]["label"] == p["clusterLabel"] for p in papers)
+
+
+def test_run_without_embeddings_still_clusters(tmp_path):
+    conf = make_conference(tmp_path)
+    clusters.run("testconf", root=tmp_path)
+    papers = json.loads((conf / "data" / "papers.json").read_text())
+    assert all("topicFit" not in p for p in papers)
+
+
+def three_topic_papers(n=12):
+    """3 groups of papers that differ in meaning (embeddings) but sit on one blob of the map."""
+    rng = np.random.default_rng(4)
+    emb = np.vstack([rng.normal(0, 0.05, (n, 16)) + np.eye(16)[g] for g in range(3)])
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    xy = rng.normal(0, 0.3, (3 * n, 2))
+    papers = [{"id": f"p{i}", "type": "paper", "title": DOCS[i % len(DOCS)], "abstract": None, "keywords": []}
+              for i in range(3 * n)]
+    return papers, xy, emb
+
+
+def test_clustering_in_embedding_space_finds_topics_the_flat_map_merges():
+    papers, xy, emb = three_topic_papers()
+    opts = {"minClusterSize": 6, "minSamples": 3}
+    on_map, _ = clusters.compute(papers, xy, opts)
+    in_meaning, info = clusters.compute(papers, xy, {**opts, "space": "embedding"}, embeddings=emb)
+    assert on_map.max() + 1 <= 1
+    assert in_meaning.max() + 1 == 3
+    groups = [set(in_meaning[g * 12:(g + 1) * 12].tolist()) for g in range(3)]
+    assert all(len(g - {-1}) == 1 for g in groups)  # each group one topic
+
+
+def test_embedding_space_is_deterministic():
+    papers, xy, emb = three_topic_papers()
+    opts = {"minClusterSize": 6, "minSamples": 3, "space": "embedding"}
+    a, _ = clusters.compute(papers, xy, opts, embeddings=emb)
+    b, _ = clusters.compute(papers, xy, opts, embeddings=emb)
+    assert a.tolist() == b.tolist()
+
+
+def test_only_the_configured_types_are_clustered_and_labelled():
+    xy = blobs([5, 5, 5])
+    papers = [{"id": f"p{i}", "type": "paper", "title": DOCS[i], "abstract": None, "keywords": []} for i in range(15)]
+    papers[0]["type"] = "meetup"
+    papers[0]["title"] = "Meetup zebra zebra zebra"
+    labels, info = clusters.compute(papers, xy, {"minClusterSize": 4, "minSamples": 2, "types": ["paper"]})
+    assert labels[0] == -1
+    assert set(labels[1:].tolist()) == {0, 1, 2}
+    assert not any("zebra" in " ".join(c["terms"]) for c in info)
+
+
+def test_space_errors_are_clear():
+    import pytest
+
+    papers, xy, emb = three_topic_papers()
+    with pytest.raises(ValueError, match='clusters.space must be "map" or "embedding"'):
+        clusters.compute(papers, xy, {"space": "5d"}, embeddings=emb)
+    with pytest.raises(ValueError, match="needs the embeddings"):
+        clusters.compute(papers, xy, {"space": "embedding"})

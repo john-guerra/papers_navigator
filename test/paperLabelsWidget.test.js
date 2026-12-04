@@ -126,6 +126,98 @@ describe("paper labels overlay (#99)", () => {
     expect(drawn(widget)).toContain("Centre");
   });
 
+  it("labels every paper with room, with no cap", async () => {
+    // 20 × 10 papers 40 × 60 px apart on 800 × 600: every Voronoi cell ≈ 2,400 px² (> 1,200)
+    const grid = Array.from({ length: 200 }, (_, i) => ({
+      id: `g${i}`,
+      x: i % 20,
+      y: Math.floor(i / 20),
+      shortLabel: "Ab",
+      score: 0,
+    }));
+    const widget = await BrushableScatterPlot(grid, {
+      renderer: "svg",
+      width: 800,
+      height: 600,
+      paperLabels: { enabled: true },
+    });
+    document.body.append(widget);
+    widget.paperLabels.render();
+    // The old cap was floor(800 · 600 / 14,000) = 34
+    expect(widget.paperLabels.shown().length).toBeGreaterThan(34);
+  });
+
+  it("a pinned paper's neighbour percentages block labels", async () => {
+    const widget = await make();
+    widget.paperLabels.render();
+    const before = widget.paperLabels.stats().obstacles;
+    Object.defineProperty(widget, "neighbours", {
+      value: {
+        pinned: "a",
+        neighbours: ["b", "c", "d"].map((id) => ({ id, similarity: 0.5 })),
+      },
+      configurable: true,
+    });
+    widget.paperLabels.render();
+    expect(widget.paperLabels.stats().obstacles).toBe(before + 3);
+  });
+
+  it("labels move with the map between re-placements", async () => {
+    const widget = await make({ zoom: true });
+    widget.paperLabels.render();
+    const shown = widget.paperLabels.shown();
+    const alpha = [
+      ...widget.querySelectorAll("svg.paper-labels g.labels > text"),
+    ].find((t) => t.textContent === "Alpha");
+    const at = () =>
+      alpha
+        .getAttribute("transform")
+        .match(/translate\(([-\d.]+),\s*([-\d.]+)\)/)
+        .slice(1)
+        .map(Number);
+    const sx = widget.view.scale("x");
+    const sy = widget.view.scale("y");
+    const before = [sx(20), sy(20)];
+    const [lx, ly] = at();
+    // Pan the domains directly (no re-placement), then move the labels along
+    await widget.view
+      .signal("zx0", 10)
+      .signal("zx1", 110)
+      .signal("zy0", -10)
+      .signal("zy1", 90)
+      .runAsync();
+    widget.paperLabels.translate();
+    const sx2 = widget.view.scale("x");
+    const sy2 = widget.view.scale("y");
+    const [nx, ny] = at();
+    expect(nx - lx).toBeCloseTo(sx2(20) - before[0]);
+    expect(ny - ly).toBeCloseTo(sy2(20) - before[1]);
+    expect(widget.paperLabels.shown()).toEqual(shown);
+  });
+
+  it("zooming in shows more paper labels", async () => {
+    // 24 × 25 papers about 16 × 11 px apart: cells of ~180 px², too small at 1×
+    const dense = Array.from({ length: 600 }, (_, i) => ({
+      id: `d${i}`,
+      x: i % 24,
+      y: Math.floor(i / 24),
+      shortLabel: "Ab",
+      score: 0,
+    }));
+    const widget = await BrushableScatterPlot(dense, {
+      renderer: "svg",
+      width: 400,
+      height: 300,
+      zoom: true,
+      paperLabels: { enabled: true },
+    });
+    document.body.append(widget);
+    widget.paperLabels.render();
+    const whole = widget.paperLabels.shown().length;
+    await widget.zoom.zoomBy(4);
+    expect(widget.paperLabels.shown().length).toBeGreaterThan(whole);
+  });
+
   it("keeps leader lines out of the topic labels (mask)", async () => {
     const widget = await make({
       labels: [{ text: "A topic", x: 50, y: 20 }],

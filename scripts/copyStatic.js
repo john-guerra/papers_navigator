@@ -6,7 +6,7 @@
 // src/fonts/fonts.css (linked from the head) to _file/fonts/fonts.<hash>.css but not the .woff2
 // its url()s name, so they go next to it, in dist/_file/fonts/.
 // CLI (run by `npm run build`): node scripts/copyStatic.js [srcDir] [distDir]
-import { copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConferenceConfig } from "../src/lib/conference.js";
@@ -45,6 +45,27 @@ export async function copyStatic(files, srcDir, distDir) {
     await copyFile(join(srcDir, name), join(distDir, name));
 }
 
+const exists = (path) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
+/**
+ * The social cards: copies those that exist and returns the names missing from `srcDir`. A new
+ * conference's first build has none yet (they are screenshots of that build, scripts/og.js);
+ * deploy.sh refuses to ship until they exist (`--check-cards`).
+ */
+export async function copyCards(names, srcDir, distDir) {
+  const missing = [];
+  for (const name of names) {
+    if (await exists(join(srcDir, name)))
+      await copyFile(join(srcDir, name), join(distDir, name));
+    else missing.push(name);
+  }
+  return missing;
+}
+
 /** Copies src/fonts/*.woff2 to dist/_file/fonts/, where the built fonts.css looks for them. */
 export async function copyFonts(srcDir, distDir) {
   const names = (await readdir(join(srcDir, "fonts"))).filter((name) =>
@@ -60,14 +81,34 @@ export async function copyFonts(srcDir, distDir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [srcDir = "src", distDir = "dist"] = process.argv.slice(2);
   const conference = await loadConferenceConfig();
-  const files = [...staticFiles(conference), ...ICON_FILES];
-  await copyStatic(files, srcDir, distDir);
+  if (process.argv[2] === "--check-cards") {
+    const srcDir = process.argv[3] ?? "src";
+    const missing = [];
+    for (const name of staticFiles(conference))
+      if (!(await exists(join(srcDir, name)))) missing.push(name);
+    if (missing.length) {
+      console.error(
+        `${conference.id}: social cards missing in ${srcDir}/: ${missing.join(", ")} (scripts/og.js, scripts/ogPages.js)`,
+      );
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+  const [srcDir = "src", distDir = "dist"] = process.argv.slice(2);
+  const missing = await copyCards(staticFiles(conference), srcDir, distDir);
+  for (const name of missing)
+    console.warn(
+      `⚠️  social card missing: ${name} (make it with scripts/og.js)`,
+    );
+  await copyStatic(ICON_FILES, srcDir, distDir);
   await writeManifest(conference, distDir);
   if (conference.siteUrl) await writeSitemap(conference, distDir);
+  const cards = staticFiles(conference).filter(
+    (name) => !missing.includes(name),
+  );
   console.log(
-    `static → ${distDir}: ${files.join(", ") || "(none)"}, manifest.webmanifest, sitemap.xml`,
+    `static → ${distDir}: ${[...cards, ...ICON_FILES].join(", ")}, manifest.webmanifest, sitemap.xml`,
   );
   const fonts = await copyFonts(srcDir, distDir);
   console.log(`fonts → ${distDir}/_file/fonts: ${fonts.length} files`);
