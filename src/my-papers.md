@@ -246,7 +246,7 @@ const exportButton = html`<button>Export JSON</button>`;
 // Also from the data note, the backup nudge and the storage banner (Stage E)
 const exportNow = () => {
   const blob = new Blob(
-    [exportMyPapers({ followed: followedStore.value, rules: rulesStore.value.rules, exceptions: rulesStore.value.exceptions, notes: notesStore.value, ratings: ratingsStore.value, disliked: dislikedStore.value, attended: attendedStore.value })],
+    [exportMyPapers({ followed: followedStore.value, rules: rulesStore.value.rules, exceptions: rulesStore.value.exceptions, notes: notesStore.value, ratings: ratingsStore.value, disliked: dislikedStore.value, attended: attendedStore.value, conference })],
     { type: "application/json" },
   );
   const a = Object.assign(document.createElement("a"), {
@@ -276,7 +276,7 @@ importInput.querySelector("input").onchange = async (event) => {
   // say what the file holds (#52)
   let parsed;
   try {
-    parsed = parseMyPapersFile(text);
+    parsed = parseMyPapersFile(text, { conference });
   } catch (error) {
     importStatus.textContent = `“${file.name}” can't be imported: ${error.message}`;
     return;
