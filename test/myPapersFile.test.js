@@ -192,3 +192,46 @@ describe("disliked and attended in the My Papers file (#208)", () => {
     ).toEqual({});
   });
 });
+
+describe("My Papers file records its conference (#242)", () => {
+  const vis = { id: "ieeevis2026", name: "IEEE VIS 2026" };
+  const chi = { id: "chi2026", name: "CHI 2026" };
+
+  it("export records the conference's id and name", () => {
+    const parsed = JSON.parse(
+      exportMyPapers({ followed, rules, conference: vis }),
+    );
+    expect(parsed.conference).toEqual(vis);
+  });
+  it("refuses a file from another conference, naming it", () => {
+    const text = exportMyPapers({ followed, rules, conference: chi });
+    expect(() => parseMyPapersFile(text, { conference: vis })).toThrow(
+      "This file is from CHI 2026. Open it on that conference's Papers Navigator.",
+    );
+  });
+  it("names the other conference by its id when the file has no name", () => {
+    const text = JSON.stringify({ followed, conference: { id: "chi2026" } });
+    expect(() => parseMyPapersFile(text, { conference: vis })).toThrow(
+      "This file is from chi2026.",
+    );
+  });
+  it("imports a file from the same conference as before", () => {
+    const text = exportMyPapers({ followed, rules, conference: vis });
+    expect(parseMyPapersFile(text, { conference: vis })).toEqual(
+      parseMyPapersFile(exportMyPapers({ followed, rules })),
+    );
+    expect(parseMyPapersFile(text, { conference: vis }).followed).toEqual(
+      followed,
+    );
+  });
+  it("imports files without a conference (exported before #242)", () => {
+    const old = exportMyPapers({ followed, rules });
+    expect(JSON.parse(old)).not.toHaveProperty("conference");
+    expect(parseMyPapersFile(old, { conference: vis }).followed).toEqual(
+      followed,
+    );
+    expect(
+      parseMyPapersFile(JSON.stringify(followed), { conference: vis }).followed,
+    ).toEqual(followed);
+  });
+});
