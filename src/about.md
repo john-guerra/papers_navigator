@@ -157,7 +157,7 @@ Every dot is a paper; similar papers sit close together.
 
 - **Hover** near a dot for its title, authors, type, session and topic (and similarity after a search); the tooltip follows the nearest point, so you don't have to hit the dot exactly.
 - **Click or tap** a dot to open its details.
-- **Zoom and move the map:** ⌘/Ctrl + scroll, a trackpad pinch or two fingers zoom; drag to move it; **+**, **−** and **Reset zoom** sit above the map, and the small overview under it shows where you are (click it to jump). More topic and paper labels appear as you zoom in.
+- **Zoom and move the map:** ⌘/Ctrl + scroll, a trackpad pinch or two fingers zoom; drag to move it; **+**, **−** and **Reset zoom** sit above the map, and the small overview under it shows where you are (click it to jump). With the keyboard, Tab to the map, then use the arrow keys to move, **+** and **−** to zoom and **0** to see the whole map. More topic and paper labels appear as you zoom in.
 - **Select a region** to keep only the papers inside it: tap **Select region**, then drag (or Shift + drag on a laptop). The region becomes a chip ("Map region ✕"); a click on empty map space also clears it.
 - **Color by** Similarity (after a search; the legend in the corner runs from 0% to 60%+ similarity and a color means the same % in every search; 30% is marked "Good" when it is the search's Good level), Type, Room, Session or Topic.
 - **Topic labels** name the groups of similar papers; turn them off with the toggle under the map.

@@ -134,4 +134,29 @@ describe("map overview", () => {
     el.update(points.slice(0, 1), { extent: { x: [0, 20], y: [0, 20] } });
     expect(el.value).toEqual({ x: [0, 20], y: [0, 20] });
   });
+
+  it("while its rectangle is dragged, values from the map don't pull it back (#237)", () => {
+    const el = make();
+    el.value = { x: [0, 5], y: [5, 10] };
+    at(el, "pointerdown", 25, 25);
+    at(el, "pointermove", 35, 25);
+    // The map's slightly late zoom event, with the window from before this move
+    el.value = { x: [0, 5], y: [5, 10] };
+    at(el, "pointermove", 45, 25);
+    expect(el.value).toEqual({ x: [2, 7], y: [5, 10] });
+    at(el, "pointerup", 45, 25);
+    // After the drag, the map sets it again
+    el.value = { x: [3, 8], y: [5, 10] };
+    expect(el.value).toEqual({ x: [3, 8], y: [5, 10] });
+  });
+
+  it("zoomed in, a finger on it moves the view instead of scrolling the page (#237)", () => {
+    const el = make();
+    const canvas = el.querySelector("canvas");
+    expect(canvas.style.touchAction).not.toBe("none");
+    el.value = { x: [0, 5], y: [5, 10] };
+    expect(canvas.style.touchAction).toBe("none");
+    el.value = extent;
+    expect(canvas.style.touchAction).not.toBe("none");
+  });
 });

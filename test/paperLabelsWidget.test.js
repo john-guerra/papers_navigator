@@ -218,6 +218,32 @@ describe("paper labels overlay (#99)", () => {
     expect(widget.paperLabels.shown().length).toBeGreaterThan(whole);
   });
 
+  it("zoomed in, never labels a paper outside the plot (#238)", async () => {
+    // A few papers far apart, and one just left of the window: lots of room for its label
+    const sparse = [
+      { id: "in1", x: 5, y: 5 },
+      { id: "in2", x: 9.5, y: 5 },
+      { id: "in3", x: 5, y: 8 },
+      { id: "in4", x: 9.5, y: 8 },
+      { id: "out", x: 4.2, y: 6.5 },
+      { id: "far1", x: 0, y: 0 },
+      { id: "far2", x: 20, y: 20 },
+    ].map((d) => ({ ...d, shortLabel: d.id, score: 0 }));
+    const widget = await BrushableScatterPlot(sparse, {
+      renderer: "svg",
+      width: 400,
+      height: 300,
+      zoom: true,
+      paperLabels: { enabled: true },
+    });
+    document.body.append(widget);
+    await widget.zoom.set({ x: [4.5, 10], y: [4.5, 8.5] });
+    widget.paperLabels.render();
+    const shown = widget.paperLabels.shown();
+    expect(shown).toContain("in1");
+    expect(shown).not.toContain("out");
+  });
+
   it("keeps leader lines out of the topic labels (mask)", async () => {
     const widget = await make({
       labels: [{ text: "A topic", x: 50, y: 20 }],

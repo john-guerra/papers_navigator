@@ -476,3 +476,254 @@ describe("search areas follow the zoom", () => {
     expect(layer.style.clipPath).toBe("");
   });
 });
+
+describe("gesture details (#239)", () => {
+  it("after a pan that ends off the map, the next click on the map isn't swallowed", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    el.querySelector("path.background").dispatchEvent(
+      pointer("pointerdown", 200, 150),
+    );
+    el.dispatchEvent(pointer("pointermove", 260, 150));
+    // Released over the page, not the map: its click lands elsewhere
+    document.body.dispatchEvent(pointer("pointerup", 600, 150));
+    document.body.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: 600, clientY: 150 }),
+    );
+    await widget.zoom.idle();
+    await new Promise((r) => setTimeout(r, 0));
+    let clicks = 0;
+    widget.addEventListener("click", () => clicks++);
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        shiftKey: true,
+        clientX: 200,
+        clientY: 150,
+      }),
+    );
+    expect(clicks).toBe(1);
+  });
+
+  it("a pan's own click is still swallowed", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    let clicks = 0;
+    widget.addEventListener("click", () => clicks++);
+    await drag(widget, [200, 150], [260, 150]);
+    surface(widget).dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: 260, clientY: 150 }),
+    );
+    expect(clicks).toBe(0);
+  });
+
+  it("text on the map (topic labels) can't be selected by a drag", async () => {
+    const widget = await make();
+    expect(surface(widget).style.userSelect).toBe("none");
+  });
+
+  it("a pan during the double-click zoom animation isn't undone by it", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    el.dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true, clientX: 200, clientY: 150 }),
+    );
+    await new Promise((r) => setTimeout(r, 60));
+    await drag(widget, [200, 150], [120, 150]);
+    const after = widget.zoom.window();
+    await new Promise((r) => setTimeout(r, 400));
+    await widget.zoom.idle();
+    close(widget.zoom.window(), after);
+  });
+});
+
+describe("zoomed in, only what's drawn can be hit (#238)", () => {
+  it("pointAt ignores a paper outside the plot", async () => {
+    const widget = await make();
+    await widget.zoom.set({ x: [5, 9.75], y: [5, 8.5] });
+    const [ox, oy] = widget.view.origin();
+    const rect = surface(widget).getBoundingClientRect();
+    const sx = widget.view.scale("x");
+    const sy = widget.view.scale("y");
+    // The paper at (3, 6) lies well left of the window: off the plot
+    const at = [rect.left + ox + sx(3), rect.top + oy + sy(6)];
+    expect(sx(3)).toBeLessThan(0);
+    expect(widget.pointAt(at[0], at[1], 3)).toBeNull();
+    // One inside is still found
+    expect(
+      widget.pointAt(rect.left + ox + sx(7), rect.top + oy + sy(6), 3)?.id,
+    ).toBe("p127");
+  });
+});
+
+describe("keyboard (#236)", () => {
+  const key = (el, k, extra = {}) => {
+    const event = new KeyboardEvent("keydown", {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+      ...extra,
+    });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  // Reached with Tab (no pointer press first)
+  const tabTo = (el) => el.focus();
+
+  it("the map can take focus and says what it shows and which keys work", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    expect(el.tabIndex).toBe(0);
+    expect(el.getAttribute("aria-label")).toMatch(/whole map/);
+    expect(el.getAttribute("aria-label")).toMatch(/arrow keys/i);
+    await widget.zoom.zoomBy(2);
+    expect(el.getAttribute("aria-label")).toMatch(/Zoomed in 2×/);
+  });
+
+  it("arrow keys move the view by a fifth of it, without scrolling the page", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    tabTo(el);
+    const before = widget.zoom.window();
+    const span = before.x[1] - before.x[0];
+    expect(key(el, "ArrowRight")).toBe(true);
+    await widget.zoom.idle();
+    const right = widget.zoom.window();
+    expect(right.x[0]).toBeCloseTo(before.x[0] + span / 5);
+    key(el, "ArrowUp");
+    await widget.zoom.idle();
+    expect(widget.zoom.window().y[0]).toBeGreaterThan(right.y[0]);
+  });
+
+  it("+ and − zoom, 0 resets; other keys are left alone", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    tabTo(el);
+    key(el, "+");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(2);
+    key(el, "=");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(4);
+    key(el, "-");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(2);
+    key(el, "0");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(1);
+    expect(key(el, "a")).toBe(false);
+    // ⌘/Ctrl + / − / 0 stay the browser's page zoom
+    expect(key(el, "+", { metaKey: true })).toBe(false);
+    expect(key(el, "0", { ctrlKey: true })).toBe(false);
+  });
+});
+
+describe("Safari trackpad pinch (#243)", () => {
+  // Safari sends GestureEvents (not ctrl + wheel) for a trackpad pinch: scale is cumulative
+  const gesture = (el, type, scale, extra = {}) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { scale, clientX: 200, clientY: 150, ...extra });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("zooms the map, never the page", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    expect(gesture(el, "gesturestart", 1)).toBe(true);
+    expect(gesture(el, "gesturechange", 1.5)).toBe(true);
+    expect(gesture(el, "gesturechange", 3)).toBe(true);
+    expect(gesture(el, "gestureend", 3)).toBe(true);
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(3);
+  });
+
+  it("pinching in at 1× still never zooms the page", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    gesture(el, "gesturestart", 1);
+    expect(gesture(el, "gesturechange", 0.5)).toBe(true);
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(1);
+  });
+
+  it("on iPhone and iPad (fingers on the screen) d3-zoom's touch pinch does the zooming, not this", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    // Two fingers down, as d3-zoom sees them (it tracks each by identifier)
+    const fingers = [
+      { identifier: 0, clientX: 150, clientY: 150 },
+      { identifier: 1, clientX: 250, clientY: 150 },
+    ];
+    const touchEvent = (type, touches, changed) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { touches, changedTouches: changed });
+      el.querySelector("path.background").dispatchEvent(event);
+    };
+    touchEvent("touchstart", fingers, fingers);
+    gesture(el, "gesturestart", 1);
+    expect(gesture(el, "gesturechange", 3)).toBe(true);
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(1);
+    touchEvent("touchend", [], fingers);
+  });
+});
+
+describe("keyboard, review fixes (#236)", () => {
+  const key = (el, k) => {
+    const event = new KeyboardEvent("keydown", {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+    });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("screen readers hear the map's name: it isn't hidden, its drawing is", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    expect(el.getAttribute("aria-hidden")).toBeNull();
+    expect(el.getAttribute("role")).toBe("application");
+    expect(el.getAttribute("aria-roledescription")).toBe("map");
+    expect(el.children.length).toBeGreaterThan(0);
+    for (const child of el.children)
+      expect(child.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("after a mouse press on the map, arrow keys scroll the page as before", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    const before = widget.zoom.window();
+    el.querySelector("path.background").dispatchEvent(
+      pointer("pointerdown", 200, 150),
+    );
+    el.focus();
+    expect(key(el, "ArrowDown")).toBe(false);
+    await widget.zoom.idle();
+    close(widget.zoom.window(), before);
+  });
+
+  it("at 1× (nothing to move) arrow keys still scroll the page", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    el.focus();
+    expect(key(el, "ArrowDown")).toBe(false);
+    expect(key(el, "+")).toBe(true);
+  });
+
+  it("a press that didn't focus the map doesn't stop a later Tab from taking the keys", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    el.querySelector("path.background").dispatchEvent(
+      pointer("pointerdown", 200, 150),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    el.focus();
+    expect(key(el, "ArrowRight")).toBe(true);
+  });
+});
