@@ -568,6 +568,8 @@ describe("keyboard (#236)", () => {
     el.dispatchEvent(event);
     return event.defaultPrevented;
   };
+  // Reached with Tab (no pointer press first)
+  const tabTo = (el) => el.focus();
 
   it("the map can take focus and says what it shows and which keys work", async () => {
     const widget = await make();
@@ -583,6 +585,7 @@ describe("keyboard (#236)", () => {
     const widget = await make();
     await widget.zoom.zoomBy(2);
     const el = surface(widget);
+    tabTo(el);
     const before = widget.zoom.window();
     const span = before.x[1] - before.x[0];
     expect(key(el, "ArrowRight")).toBe(true);
@@ -597,6 +600,7 @@ describe("keyboard (#236)", () => {
   it("+ and − zoom, 0 resets; other keys are left alone", async () => {
     const widget = await make();
     const el = surface(widget);
+    tabTo(el);
     key(el, "+");
     await widget.zoom.idle();
     expect(widget.zoom.k()).toBeCloseTo(2);
@@ -664,5 +668,62 @@ describe("Safari trackpad pinch (#243)", () => {
     await widget.zoom.idle();
     expect(widget.zoom.k()).toBeCloseTo(1);
     touchEvent("touchend", [], fingers);
+  });
+});
+
+describe("keyboard, review fixes (#236)", () => {
+  const key = (el, k) => {
+    const event = new KeyboardEvent("keydown", {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+    });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("screen readers hear the map's name: it isn't hidden, its drawing is", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    expect(el.getAttribute("aria-hidden")).toBeNull();
+    expect(el.getAttribute("role")).toBe("application");
+    expect(el.getAttribute("aria-roledescription")).toBe("map");
+    expect(el.children.length).toBeGreaterThan(0);
+    for (const child of el.children)
+      expect(child.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("after a mouse press on the map, arrow keys scroll the page as before", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    const before = widget.zoom.window();
+    el.querySelector("path.background").dispatchEvent(
+      pointer("pointerdown", 200, 150),
+    );
+    el.focus();
+    expect(key(el, "ArrowDown")).toBe(false);
+    await widget.zoom.idle();
+    close(widget.zoom.window(), before);
+  });
+
+  it("at 1× (nothing to move) arrow keys still scroll the page", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    el.focus();
+    expect(key(el, "ArrowDown")).toBe(false);
+    expect(key(el, "+")).toBe(true);
+  });
+
+  it("a press that didn't focus the map doesn't stop a later Tab from taking the keys", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    el.querySelector("path.background").dispatchEvent(
+      pointer("pointerdown", 200, 150),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    el.focus();
+    expect(key(el, "ArrowRight")).toBe(true);
   });
 });

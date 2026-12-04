@@ -83,6 +83,34 @@ export function attachZoom(
   // Keyboard (#236): the map takes focus (the blue :focus-visible ring); its name says what it
   // shows and which keys work, kept up to date as it zooms
   node.tabIndex = 0;
+  // Its marks stay hidden from screen readers (#134: they'd walk every point); the surface
+  // itself is the named, focusable map, an application (its keys are its own)
+  for (const child of node.children) child.setAttribute("aria-hidden", "true");
+  node.removeAttribute("aria-hidden");
+  node.setAttribute("role", "application");
+  node.setAttribute("aria-roledescription", "map");
+  // Focus from a mouse or finger press isn't a request for the keys: arrows keep scrolling
+  // the page then; only a map reached with Tab takes them
+  let pressed = false;
+  let keyboardFocus = false;
+  // A press focuses (if it does) within its own task: forget it right after, or a press that
+  // didn't focus the map would make a later Tab look like a click
+  node.addEventListener(
+    "pointerdown",
+    () => {
+      pressed = true;
+      setTimeout(() => (pressed = false), 0);
+    },
+    true,
+  );
+  node.addEventListener("focus", () => {
+    keyboardFocus = !pressed;
+    pressed = false;
+  });
+  node.addEventListener("blur", () => {
+    keyboardFocus = false;
+    pressed = false;
+  });
   const describe = (w) =>
     node.setAttribute(
       "aria-label",
@@ -246,11 +274,12 @@ export function attachZoom(
   let gestureK = 1;
   const onGesture = (event) => {
     event.preventDefault();
-    if (fingers || moving()) return;
+    // Each pinch starts from the zoom it finds, even one that begins mid-animation
     if (event.type === "gesturestart") {
       gestureK = zoomTransform(node).k;
       return;
     }
+    if (fingers || moving()) return;
     if (event.type !== "gesturechange" || !(event.scale > 0)) return;
     const k = Math.min(MAX_ZOOM, Math.max(1, gestureK * event.scale));
     const r = node.getBoundingClientRect();
@@ -265,7 +294,9 @@ export function attachZoom(
   node.addEventListener("keydown", (event) => {
     // ⌘/Ctrl/Alt combinations stay the browser's (page zoom, history)
     if (event.metaKey || event.ctrlKey || event.altKey || moving()) return;
-    const k = zoomTransform(node).k;
+    if (!keyboardFocus) return;
+    const before = zoomTransform(node);
+    const k = before.k;
     const step = {
       ArrowLeft: [1, 0],
       ArrowRight: [-1, 0],
@@ -285,7 +316,11 @@ export function attachZoom(
     else if (event.key === "0")
       selection.call(behavior.transform, zoomIdentity);
     else return;
-    event.preventDefault();
+    // Only a key that moved the map is the map's: at 1× (or at an edge) the arrows still
+    // scroll the page
+    const after = zoomTransform(node);
+    if (after.k !== before.k || after.x !== before.x || after.y !== before.y)
+      event.preventDefault();
   });
 
   const idle = () => running;
