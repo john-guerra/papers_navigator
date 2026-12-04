@@ -109,6 +109,9 @@ export function MapOverview(
   const draw = () => {
     const whole = zoomOf(value, state.extent) <= 1.001;
     el.classList.toggle("is-whole", whole);
+    // Zoomed in, a finger on it drags the rectangle (#237); at 1× there's nothing to move, so
+    // it lets the page scroll
+    canvas.style.touchAction = whole ? "" : "none";
     el.setAttribute(
       "aria-label",
       `Overview: ${describeView(value, state.extent)}`,
@@ -204,6 +207,8 @@ export function MapOverview(
   Object.defineProperty(el, "value", {
     get: () => value,
     set: (next) => {
+      // Mid-drag the map's zoom events lag a move behind: they'd pull the rectangle back (#237)
+      if (drag) return;
       value = next ?? state.extent;
       draw();
     },
