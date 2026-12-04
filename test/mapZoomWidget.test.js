@@ -537,3 +537,22 @@ describe("gesture details (#239)", () => {
     close(widget.zoom.window(), after);
   });
 });
+
+describe("zoomed in, only what's drawn can be hit (#238)", () => {
+  it("pointAt ignores a paper outside the plot", async () => {
+    const widget = await make();
+    await widget.zoom.set({ x: [5, 9.75], y: [5, 8.5] });
+    const [ox, oy] = widget.view.origin();
+    const rect = surface(widget).getBoundingClientRect();
+    const sx = widget.view.scale("x");
+    const sy = widget.view.scale("y");
+    // The paper at (3, 6) lies well left of the window: off the plot
+    const at = [rect.left + ox + sx(3), rect.top + oy + sy(6)];
+    expect(sx(3)).toBeLessThan(0);
+    expect(widget.pointAt(at[0], at[1], 3)).toBeNull();
+    // One inside is still found
+    expect(
+      widget.pointAt(rect.left + ox + sx(7), rect.top + oy + sy(6), 3)?.id,
+    ).toBe("p127");
+  });
+});
