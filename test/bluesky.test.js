@@ -117,6 +117,54 @@ describe("links (#203 Stage C)", () => {
     ).toBe(id);
     expect(paperIdFromLink("https://ieeevis.org/year/2026/program")).toBeNull();
   });
+
+  it("paperIdFromLink takes the id pattern from the conference's contentUrl template", () => {
+    const tpl = "https://programs.sigchi.org/chi/2026/program/content/{id}";
+    expect(
+      paperIdFromLink(
+        "https://programs.sigchi.org/chi/2026/program/content/12345",
+        tpl,
+      ),
+    ).toBe("12345");
+    expect(
+      paperIdFromLink(
+        "https://programs.sigchi.org/chi/2026/program/content/12345/?x=1",
+        tpl,
+      ),
+    ).toBe("12345");
+    expect(paperIdFromLink("https://ieeevis.org/other/12345", tpl)).toBeNull();
+  });
+
+  it("matchDiscussion matches CHI posts by their numeric id link", () => {
+    const tpl = "https://programs.sigchi.org/chi/2026/program/content/{id}";
+    const feed = [
+      {
+        post: {
+          uri: "at://did:plc:z/app.bsky.feed.post/r1",
+          author: { handle: "chi.example" },
+          record: {
+            text: "no quote",
+            facets: [
+              {
+                features: [
+                  {
+                    uri: "https://programs.sigchi.org/chi/2026/program/content/777",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    ];
+    const map = matchDiscussion(
+      feed,
+      [{ id: "777", title: "x" }],
+      "chi.example",
+      tpl,
+    );
+    expect(map.get("777")).toBe("https://bsky.app/profile/chi.example/post/r1");
+  });
 });
 
 const post = (rkey, text, links = [], external = null) => ({

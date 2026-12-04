@@ -6,18 +6,30 @@ import { fileURLToPath } from "node:url";
 import { getConferenceId } from "../src/lib/conference.js";
 import { loadAllConferenceConfigs } from "../src/lib/conferenceSwitch.js";
 
+const TIMEOUT_MS = 10_000;
+
 /** The other conferences (with a siteUrl) whose site doesn't answer 2xx. */
 export async function unreachableSites(configs, currentId, fetchFn = fetch) {
   const others = configs.filter((c) => c.id !== currentId && c.siteUrl);
   const results = await Promise.all(
     others.map(async (c) => {
       try {
-        const response = await fetchFn(c.siteUrl, { method: "HEAD" });
+        const response = await fetchFn(c.siteUrl, {
+          method: "HEAD",
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
         return response.ok
           ? null
           : { name: c.name, siteUrl: c.siteUrl, status: response.status };
       } catch (error) {
-        return { name: c.name, siteUrl: c.siteUrl, status: error.message };
+        const timedOut = error.name === "TimeoutError";
+        return {
+          name: c.name,
+          siteUrl: c.siteUrl,
+          status: timedOut
+            ? `timed out after ${TIMEOUT_MS / 1000} s`
+            : error.message,
+        };
       }
     }),
   );

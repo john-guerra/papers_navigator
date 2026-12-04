@@ -98,10 +98,22 @@ export function postUrl(atUri, handle) {
   return `https://bsky.app/profile/${handle}/post/${atUri.split("/").pop()}`;
 }
 
-/** The paper id in an ieeevis.org program link (".../program/paper/<id>/", ".../content/<id>"). */
-export function paperIdFromLink(url) {
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The paper id in a program link. With the conference's `contentUrl` template
+ * ("https://…/content/{id}") the id is whatever sits at {id}; without one, the VIS shape
+ * (".../program/paper/<uuid>/", ".../content/<uuid>").
+ */
+export function paperIdFromLink(url, contentUrl = null) {
+  const text = String(url ?? "");
+  if (contentUrl?.includes("{id}")) {
+    const [head, tail] = contentUrl.split("{id}");
+    const m = new RegExp(`^${esc(head)}([^/?#]+)${esc(tail)}`, "i").exec(text);
+    return m ? m[1] : null;
+  }
   const m = /\/program\/(?:paper|content)\/([0-9a-f]{8}-[0-9a-f-]{27})/i.exec(
-    String(url ?? ""),
+    text,
   );
   return m ? m[1].toLowerCase() : null;
 }
@@ -116,7 +128,12 @@ const MIN_QUOTE = 25;
  * embed), else by the quoted title in the text (a prefix of exactly one paper's title, 25+
  * characters). The first post per paper wins. Map paperId → bsky.app post URL.
  */
-export function matchDiscussion(feed = [], papers = [], actor = "") {
+export function matchDiscussion(
+  feed = [],
+  papers = [],
+  actor = "",
+  contentUrl = null,
+) {
   const ids = new Set(papers.map((p) => p.id));
   const titles = papers.map((p) => [p.id, fold(p.title)]);
   const map = new Map();
@@ -130,7 +147,10 @@ export function matchDiscussion(feed = [], papers = [], actor = "") {
       post?.embed?.external?.uri,
       record.embed?.external?.uri,
     ];
-    let id = links.map(paperIdFromLink).find((x) => x && ids.has(x)) ?? null;
+    let id =
+      links
+        .map((l) => paperIdFromLink(l, contentUrl))
+        .find((x) => x && ids.has(x)) ?? null;
     if (!id) {
       const quote = /"([^"]+)"/.exec(record.text ?? "")?.[1];
       const q = quote && fold(quote);
