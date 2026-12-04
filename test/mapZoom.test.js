@@ -112,3 +112,29 @@ test("describeView", () => {
     "Zoomed in 4×, showing the lower right of the map",
   );
 });
+
+test("a map of one point (no extent) is the whole map, never NaN×", () => {
+  const point = { x: [1, 1], y: [2, 2] };
+  expect(zoomOf(point, point)).toBe(1);
+  expect(describeView(point, point)).toBe("Showing the whole map");
+});
+
+test("Escape ends Select region only when it's the topmost thing open", async () => {
+  const { endsSelectMode } = await import("../src/lib/mapZoom.js");
+  const esc = (extra = {}) => ({
+    key: "Escape",
+    defaultPrevented: false,
+    ...extra,
+  });
+  expect(endsSelectMode(esc(), { selectMode: true })).toBe(true);
+  expect(endsSelectMode(esc(), { selectMode: false })).toBe(false);
+  expect(endsSelectMode({ key: "Enter" }, { selectMode: true })).toBe(false);
+  // Paper details are above it: Esc closes them first
+  expect(endsSelectMode(esc(), { selectMode: true, detailOpen: true })).toBe(
+    false,
+  );
+  // Something else already took this Esc
+  expect(
+    endsSelectMode(esc({ defaultPrevented: true }), { selectMode: true }),
+  ).toBe(false);
+});

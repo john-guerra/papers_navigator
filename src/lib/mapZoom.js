@@ -54,8 +54,14 @@ export function keepWindow(window, extent) {
   return { x: centred(window.x, extent.x), y: centred(window.y, extent.y) };
 }
 
-/** How far in `window` is zoomed: the extent's x span over the window's. */
-export const zoomOf = (window, extent) => span(extent.x) / span(window.x);
+/**
+ * How far in `window` is zoomed: the extent's x span over the window's (1 = the whole map, also
+ * for a map of one point, which has no span).
+ */
+export const zoomOf = (window, extent) => {
+  const k = span(extent.x) / span(window.x);
+  return Number.isFinite(k) && k > 0 ? k : 1;
+};
 
 /**
  * d3-zoom's filter: the wheel zooms only with ⌘/Ctrl (a trackpad pinch arrives as ctrl + wheel),
@@ -99,4 +105,19 @@ export function describeView(window, extent) {
       ? `${v} ${h}`
       : (h ?? (v === "upper" ? "top" : v === "lower" ? "bottom" : "centre"));
   return `Zoomed in ${Math.round(k)}×, showing the ${where} of the map`;
+}
+
+/**
+ * Whether this keydown ends Select region mode: Escape while it's on, unless something above it
+ * (open paper details) or another handler takes the key first. The page then calls
+ * preventDefault, so the same Esc doesn't also unpin a paper or drop a legend pick (DESIGN.md:
+ * Esc closes the topmost layer only).
+ */
+export function endsSelectMode(event, { selectMode, detailOpen = false }) {
+  return (
+    event.key === "Escape" &&
+    !event.defaultPrevented &&
+    selectMode &&
+    !detailOpen
+  );
 }
