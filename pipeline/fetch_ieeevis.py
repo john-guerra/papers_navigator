@@ -205,12 +205,15 @@ def _refuse_pdf_response(url: str, response) -> None:
         raise ValueError(f"refusing to download a PDF: {url} → {response.url} ({content_type})")
 
 
-def fetch_cached(url: str, cache_dir: Path, min_interval: float = 1.0, refresh: bool = False) -> str:
+def fetch_cached(
+    url: str, cache_dir: Path, min_interval: float = 1.0, refresh: bool = False, name: str | None = None
+) -> str:
+    """`url`'s text, cached in `cache_dir` under a hash of the URL (or `name`)."""
     global _last_request
     if _is_pdf_url(url):
         raise ValueError(f"refusing to download a PDF: {url}")
     cache_dir.mkdir(parents=True, exist_ok=True)
-    path = cache_dir / (hashlib.sha256(url.encode()).hexdigest()[:24] + ".html")
+    path = cache_dir / (name or hashlib.sha256(url.encode()).hexdigest()[:24] + ".html")
     if path.exists() and not refresh:
         return repair_mojibake(path.read_text(encoding="utf-8"))
     wait = min_interval - (time.monotonic() - _last_request)

@@ -3,6 +3,8 @@ import {
   applyFilters,
   facetValues,
   filterAccessor,
+  hasFacetValues,
+  selectedFacets,
 } from "../src/lib/filters.js";
 
 const papers = [
@@ -135,5 +137,36 @@ describe("Day and Award facets (#199)", () => {
   it("exposes accessors for the facet strip", () => {
     expect(filterAccessor("days")(dated[0])).toEqual(["2026-11-10"]);
     expect(filterAccessor("awards")(dated[1])).toEqual([]);
+  });
+});
+
+describe("hasFacetValues", () => {
+  it("tells whether any paper has values for a facet", () => {
+    expect(hasFacetValues([{ keywords: [] }, {}], "keywords")).toBe(false);
+    expect(
+      hasFacetValues([{ keywords: [] }, { keywords: ["VR"] }], "keywords"),
+    ).toBe(true);
+    expect(hasFacetValues([{ clusterLabel: "Agents" }], "topics")).toBe(true);
+  });
+});
+
+describe("selectedFacets", () => {
+  it("gives every facet a list, also one a conference doesn't show (CHI: no Keyword facet)", () => {
+    const facets = selectedFacets({ types: ["paper"], authors: ["Ann"] });
+    expect(facets.types).toEqual(["paper"]);
+    expect(facets.authors).toEqual(["Ann"]);
+    for (const name of [
+      "affiliations",
+      "keywords",
+      "sessions",
+      "topics",
+      "days",
+      "awards",
+    ])
+      expect(facets[name]).toEqual([]);
+  });
+
+  it("copes with no selection at all", () => {
+    expect(selectedFacets(undefined).keywords).toEqual([]);
   });
 });

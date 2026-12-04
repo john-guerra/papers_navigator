@@ -18,23 +18,26 @@ function page(path = "/", head = "") {
 
 /** The head's inline scripts, in order (classic first, then the module). */
 const headScripts = () =>
-  [...config.head.matchAll(/<script[^>]*>([^]*?)<\/script>/g)].map((m) => m[1]);
+  [
+    ...config
+      .head({ title: "Live", path: "/live" })
+      .matchAll(/<script[^>]*>([^]*?)<\/script>/g),
+  ].map((m) => m[1]);
 
 /** Loads the header at `path` as built (cleanUrls: false makes Framework link to "x.html") and
  * runs the head's "current page" script. */
 function loadHeaderAt(path) {
   page(path);
-  document.body.innerHTML = config.header.replace(
-    /href="\.\/(\w[\w-]*)"/g,
-    'href="./$1.html"',
-  );
+  document.body.innerHTML = config
+    .header({ path })
+    .replace(/href="\.\/(\w[\w-]*)"/g, 'href="./$1.html"');
   window.eval(headScripts().find((code) => code.includes("aria-current")));
 }
 
 describe("navigation (DESIGN.md → Nav bar, #110)", () => {
   it("has a bottom tab bar with the same pages as the top nav, and no ☰ menu", () => {
     page();
-    document.body.innerHTML = config.header;
+    document.body.innerHTML = config.header({ path: "/" });
     const hrefs = (selector) =>
       [...document.querySelectorAll(selector)].map((a) =>
         a.getAttribute("href"),
@@ -106,5 +109,88 @@ describe("navigation (DESIGN.md → Nav bar, #110)", () => {
     value = [];
     store.dispatchEvent(new window.Event("input"));
     expect(badges[1].textContent).toBe("3");
+  });
+});
+
+describe("conference switcher in the header", () => {
+  it("names the conference in the brand, on every page", () => {
+    for (const path of ["/", "/live"]) {
+      page(path);
+      document.body.innerHTML = config.header({ path });
+      expect(document.querySelector(".navbar-brand").textContent).toMatch(
+        / Papers$/,
+      );
+    }
+  });
+});
+
+describe("conference switcher menu", () => {
+  it("closes on Escape and on a click outside it, not on a click inside", () => {
+    page("/live");
+    document.body.innerHTML = `<details class="conference-switch" open><summary>CHI 2026 Papers</summary><ul class="conference-switch-menu"><li><a>IEEE VIS 2026</a></li></ul></details><main>page</main>`;
+    window.eval(headScripts().find((code) => code.includes("aria-current")));
+    const menu = document.querySelector(".conference-switch");
+    menu
+      .querySelector("ul")
+      .dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(menu.open).toBe(true);
+    document
+      .querySelector("main")
+      .dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape" }),
+    );
+    expect(menu.open).toBe(false);
+  });
+});
+
+describe("conference switcher focus", () => {
+  it("Escape from inside the menu moves focus back to its button", () => {
+    page("/live");
+    document.body.innerHTML = `<details class="conference-switch" open><summary>CHI 2026 Papers</summary><ul class="conference-switch-menu"><li><a href="https://example.org/">IEEE VIS 2026</a></li></ul></details>`;
+    window.eval(headScripts().find((code) => code.includes("aria-current")));
+    document.querySelector(".conference-switch-menu a").focus();
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape" }),
+    );
+    expect(document.activeElement).toBe(document.querySelector("summary"));
+  });
+});
+
+describe("conference switcher, page life", () => {
+  const openMenu = () => {
+    document.body.innerHTML = `<details class="conference-switch" open><summary>CHI 2026 Papers</summary><ul class="conference-switch-menu"><li><a href="https://example.org/">IEEE VIS 2026</a></li></ul></details><main>page</main>`;
+    window.eval(headScripts().find((code) => code.includes("aria-current")));
+    return document.querySelector(".conference-switch");
+  };
+
+  it("an Escape that closes the menu doesn't also reach the page's own Escape handlers", () => {
+    page("/");
+    const menu = openMenu();
+    let pageSawIt = false;
+    document.addEventListener("keydown", () => (pageSawIt = true));
+    document
+      .querySelector("main")
+      .dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    expect(menu.open).toBe(false);
+    expect(pageSawIt).toBe(false);
+    // With the menu closed, Escape is the page's again
+    document
+      .querySelector("main")
+      .dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    expect(pageSawIt).toBe(true);
+  });
+
+  it("closes when the page comes back from the back/forward cache", () => {
+    page("/");
+    const menu = openMenu();
+    window.dispatchEvent(new window.Event("pageshow"));
+    expect(menu.open).toBe(false);
   });
 });

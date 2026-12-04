@@ -1,14 +1,19 @@
-// Social preview card (#18, #197): the live Explore page after a search, cropped into a 1200×630
-// card with the conference name, the pitch and the URL. Screenshots the deployed site, so run it
-// after a deploy that changes the map or the search UI, then commit the image and redeploy.
+// Social preview card (#18, #197): the Explore page after a search, cropped into a 1200×630
+// card with the conference name, the pitch and the URL. Screenshots the deployed site, or a local
+// build with --site (a conference's first cards, before it is deployed):
+//   CONFERENCE=<id> npm run build && python3 -m http.server -d dist 8080
+//   CONFERENCE=<id> node scripts/og.js --site http://localhost:8080/ [query]
+// The query defaults to config ogQuery, else defaultQuery. Run it after a change to the map or
+// the search UI, then commit the image and redeploy.
 // Needs Playwright and Google Chrome, which aren't dependencies of the site:
-//   npm i --no-save playwright && node scripts/og.js [query]
+//   npm i --no-save playwright && node scripts/og.js [--site <url>] [query]
 // Writes src/<config.ogImage>. Give the image a new name in config.json when it changes, so
 // platforms that cache cards by URL (LinkedIn, X) fetch the new one.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { conferenceDir, loadConferenceConfig } from "../src/lib/conference.js";
 
 const VIEWPORT = { width: 1280, height: 900 };
@@ -42,7 +47,7 @@ export function ogCrops({ search, map, legend }) {
   };
 }
 
-const escape = (s) =>
+export const escape = (s) =>
   String(s).replace(
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
@@ -77,7 +82,7 @@ h1{font:500 84px/.98 Newsreader,serif;letter-spacing:-.5px;margin:22px 0 30px}
 <div style="position:absolute;left:72px;top:64px;width:470px">
   <div class="kicker">${escape(name)}${place ? ` · ${escape(place)}` : ""}</div>
   <h1>Papers<br>Navigator</h1>
-  <p class="pitch">All ${escape(count)} papers, workshops, posters and talks.<br>Search by meaning, explore the map,<br>and build your schedule.</p>
+  <p class="pitch">All ${escape(Number(count).toLocaleString("en-US"))} papers, workshops, posters and talks.<br>Search by meaning, explore the map,<br>and build your schedule.</p>
 </div>
 <div class="url">${escape(shownUrl)}</div>
 <div class="fade" style="position:absolute;right:0;bottom:0">${crop(crops.map)}</div>
@@ -140,7 +145,26 @@ async function capture(chromium, siteUrl, query, dir) {
   }
 }
 
-async function main([query = "visualizing uncertainty in forecasts"] = []) {
+/** `[--site <url>] [query]` → `{site?, query?}`. */
+export function parseOgArgs(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { site: { type: "string" } },
+    allowPositionals: true,
+  });
+  return {
+    ...(values.site ? { site: values.site } : {}),
+    ...(positionals.length ? { query: positionals.join(" ") } : {}),
+  };
+}
+
+/** The card's search: the command line's, else config `ogQuery`, else `defaultQuery`. */
+export function cardQuery(config, query) {
+  return query ?? config.ogQuery ?? config.defaultQuery;
+}
+
+async function main(argv = []) {
+  const args = parseOgArgs(argv);
   const { chromium } = await import("playwright").catch(() => {
     throw new Error("Playwright is missing: npm i --no-save playwright");
   });
@@ -148,10 +172,11 @@ async function main([query = "visualizing uncertainty in forecasts"] = []) {
   const papers = JSON.parse(
     await readFile(`${conferenceDir(config.id)}data/papers.json`, "utf-8"),
   );
+  const query = cardQuery(config, args.query);
   const dir = await mkdtemp(join(tmpdir(), "og-"));
   const { screenshot, boxes } = await capture(
     chromium,
-    config.siteUrl,
+    args.site ?? config.siteUrl,
     query,
     dir,
   );

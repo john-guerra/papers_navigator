@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   STORAGE_ITEMS,
   conferenceDateRange,
+  dataLicense,
   hostName,
 } from "../src/lib/about.js";
 
@@ -101,5 +102,35 @@ describe("hostName", () => {
     expect(hostName("https://ieeevis.org/year/2026")).toBe("ieeevis.org");
     expect(hostName("https://www.example.com/x")).toBe("example.com");
     expect(hostName("not a url")).toBe("");
+  });
+});
+
+describe("dataLicense", () => {
+  const chi = {
+    name: "CC BY-NC-SA 4.0",
+    url: "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    source: "SIGCHI program",
+    sourceUrl: "https://programs.sigchi.org/chi/2026",
+  };
+
+  it("is the configured license, for About's data-source line", () => {
+    expect(dataLicense({ dataLicense: chi })).toEqual(chi);
+  });
+
+  it("is null without one (IEEE VIS), or when a link isn't a web address", () => {
+    expect(dataLicense({})).toBeNull();
+    expect(
+      dataLicense({ dataLicense: { ...chi, url: "javascript:x" } }),
+    ).toBeNull();
+    expect(dataLicense({ dataLicense: { ...chi, name: "" } })).toBeNull();
+  });
+
+  it("keeps the license when the source has no link", () => {
+    expect(
+      dataLicense({ dataLicense: { ...chi, sourceUrl: undefined } }),
+    ).toEqual({
+      ...chi,
+      sourceUrl: null,
+    });
   });
 });

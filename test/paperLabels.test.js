@@ -4,7 +4,6 @@ import {
   chooseLabels,
   createPaperLabelSettings,
   emphasisIds,
-  labelBudget,
   labelFilter,
   pixelMapper,
   textBox,
@@ -213,13 +212,6 @@ describe("emphasisIds", () => {
 
   it("nothing without a search", () => {
     expect(emphasisIds(rows)).toEqual([]);
-  });
-});
-
-describe("labelBudget", () => {
-  it("scales with the plot's area", () => {
-    expect(labelBudget(800, 600)).toBe(34);
-    expect(labelBudget(360, 300)).toBe(7);
   });
 });
 

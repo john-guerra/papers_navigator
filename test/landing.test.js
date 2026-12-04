@@ -52,3 +52,17 @@ describe("redirectHtml", () => {
     );
   });
 });
+
+describe("allConfigs", () => {
+  it("reads only conference folders, skipping files like .DS_Store", async () => {
+    const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { allConfigs } = await import("../scripts/landing.js");
+    const dir = await mkdtemp(join(tmpdir(), "conferences-"));
+    await mkdir(join(dir, "chi2026"));
+    await writeFile(join(dir, "chi2026", "config.json"), '{"id":"chi2026"}');
+    await writeFile(join(dir, ".DS_Store"), "junk");
+    expect(await allConfigs(dir)).toEqual([{ id: "chi2026" }]);
+  });
+});

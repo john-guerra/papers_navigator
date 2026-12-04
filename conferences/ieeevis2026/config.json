@@ -40,7 +40,14 @@
   "legacyDirs": ["ieeevis2026Papers"],
   "siteUrl": "https://johnguerra.co/viz/papersNavigator/ieeevis2026/",
   "ogImage": "og-v2.png",
+  "pageImages": {
+    "/my-papers": "og-my-papers.png",
+    "/live": "og-live.png",
+    "/authors": "og-researchers.png",
+    "/about": "og-about.png"
+  },
   "city": "Boston",
+  "social": { "hashtag": "#ieeevis", "feedActor": "papers.ieeevis.org" },
   "excludeTypeLabels": ["Keynote", "Capstone", "Plenary Session"],
   "defaultTypes": ["full", "short", "tvcg", "cg&a"],
   "typeStyles": {
@@ -74,6 +81,7 @@
     "workshop": "Workshop Paper"
   },
   "defaultQuery": "Data literacy",
+  "ogQuery": "visualizing uncertainty in forecasts",
   "exampleQueries": [
     "Data literacy",
     "Volume rendering",

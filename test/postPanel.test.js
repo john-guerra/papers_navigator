@@ -76,6 +76,7 @@ const setup = ({ paper: shown = paper, ...options } = {}) => {
     rating: 4,
     note: "great",
     toolLink: "https://johnguerra.co/x/?paper=s1",
+    hashtag: "#ieeevis",
     ...deps,
     ...options,
   });

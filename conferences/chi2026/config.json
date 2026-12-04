@@ -1,0 +1,107 @@
+{
+  "id": "chi2026",
+  "name": "CHI 2026",
+  "year": 2026,
+  "timezone": "Europe/Madrid",
+  "timezoneLabel": "CEST",
+  "days": ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"],
+  "baseUrl": "https://programs.sigchi.org/chi/2026",
+  "fetcher": "sigchi",
+  "sigchi": {
+    "programUrl": "https://files.sigchi.org/conference/program/CHI/2026",
+    "contentUrl": "https://programs.sigchi.org/chi/2026/program/content/{id}",
+    "sessionUrl": "https://programs.sigchi.org/chi/2026/program/session/{id}",
+    "timedTypes": ["Paper", "Journals"],
+    "types": {
+      "Paper": "paper",
+      "Journals": "journal",
+      "Posters": "poster",
+      "Workshop": "workshop",
+      "Interactive Demos": "demo",
+      "Student Mentoring Program": "mentoring",
+      "Meet-Ups": "meetup",
+      "Student Research Competition": "src",
+      "Panels": "panel",
+      "SIGCHI Awards": "award",
+      "Plenary and Keynote": "plenary",
+      "Course": "course",
+      "Event": "event",
+      "Break": "break",
+      "Global Plaza": "global-plaza",
+      "Global Science Program": "global-science"
+    }
+  },
+  "projections": ["umap", "tsne", "pca"],
+  "clusters": {
+    "minClusterSize": 20,
+    "minSamples": 3,
+    "types": ["paper", "journal"],
+    "space": "embedding",
+    "stopWords": ["chi", "hci", "human", "computer", "interaction", "user", "users", "study", "research", "participants", "2026"]
+  },
+  "shortLabels": {
+    "enabled": true,
+    "model": "google/gemma-4-e4b",
+    "baseUrl": "http://localhost:1234/v1"
+  },
+  "social": { "hashtag": "#chi2026" },
+  "dataLicense": {
+    "name": "CC BY-NC-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "source": "SIGCHI program",
+    "sourceUrl": "https://programs.sigchi.org/chi/2026"
+  },
+  "deployDir": "papersNavigator/chi2026",
+  "legacyDirs": [],
+  "siteUrl": "https://johnguerra.co/viz/papersNavigator/chi2026/",
+  "ogImage": "og-chi2026.png",
+  "pageImages": {
+    "/my-papers": "og-chi2026-my-papers.png",
+    "/live": "og-chi2026-live.png",
+    "/authors": "og-chi2026-researchers.png",
+    "/about": "og-chi2026-about.png"
+  },
+  "city": "Barcelona",
+  "excludeTypeLabels": ["Plenary and Keynote", "SIGCHI Awards"],
+  "defaultTypes": ["paper", "journal"],
+  "defaultTypesLabel": "Papers & journals",
+  "typeStyles": {
+    "paper": { "label": "Paper", "color": "full" },
+    "journal": { "label": "Journal", "color": "full" },
+    "poster": { "label": "Poster" },
+    "workshop": { "label": "Workshop" },
+    "demo": { "label": "Demo" },
+    "mentoring": { "label": "Mentoring" },
+    "meetup": { "label": "Meet-up" },
+    "src": { "label": "SRC" },
+    "panel": { "label": "Panel" }
+  },
+  "sessionTypeColors": {
+    "paper": "full",
+    "journal": "tvcg",
+    "poster": "poster",
+    "workshop": "workshop",
+    "demo": "challenge",
+    "mentoring": "talk",
+    "src": "talk",
+    "meetup": "meetup",
+    "panel": "poster",
+    "plenary": "plenary",
+    "award": "plenary",
+    "course": "cga",
+    "event": "meetup",
+    "global-plaza": "meetup",
+    "global-science": "meetup"
+  },
+  "defaultQuery": "Accessibility",
+  "exampleQueries": [
+    "Accessibility",
+    "Older adults",
+    "Large language models",
+    "Virtual reality",
+    "Privacy",
+    "Mental health",
+    "Creativity support",
+    "Education"
+  ]
+}

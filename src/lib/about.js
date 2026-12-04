@@ -157,3 +157,16 @@ export function hostName(url) {
     return "";
   }
 }
+
+const webUrl = (url) => typeof url === "string" && /^https?:\/\//.test(url);
+
+/** Config `dataLicense` ({name, url, source, sourceUrl}) for About's data-source line, or null
+ * when there is none or its license link isn't a web address (it goes in an href). */
+export function dataLicense(config) {
+  const license = config?.dataLicense;
+  if (!license?.name || !license.source || !webUrl(license.url)) return null;
+  return {
+    ...license,
+    sourceUrl: webUrl(license.sourceUrl) ? license.sourceUrl : null,
+  };
+}

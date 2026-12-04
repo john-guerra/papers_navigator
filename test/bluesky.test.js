@@ -23,6 +23,7 @@ describe("composePost (#203 Stage C)", () => {
       rating: 4,
       note: "great",
       link: "https://x",
+      hashtag: "#ieeevis",
     });
     expect(text).toBe(
       '"T" by Ann, @bo.bsky.social ★★★★ great\nhttps://x\n#ieeevis',
@@ -32,8 +33,19 @@ describe("composePost (#203 Stage C)", () => {
 
   it("leaves out empty parts", () => {
     expect(
-      composePost({ title: "T", authors: ["Ann"], link: "https://x" }).text,
+      composePost({
+        title: "T",
+        authors: ["Ann"],
+        link: "https://x",
+        hashtag: "#ieeevis",
+      }).text,
     ).toBe('"T" by Ann\nhttps://x\n#ieeevis');
+  });
+
+  it("leaves the hashtag line out when the conference has none", () => {
+    expect(
+      composePost({ title: "T", authors: ["Ann"], link: "https://x" }).text,
+    ).toBe('"T" by Ann\nhttps://x');
   });
 
   it("shortens the authors first: picked handles, then the first other author, then et al.", () => {
@@ -283,10 +295,29 @@ describe("network wrappers (#203 Stage C)", () => {
       ok: true,
       json: async () => pages.shift(),
     }));
-    const map = await loadDiscussion(papers, { fetch, pages: 5 });
+    const map = await loadDiscussion(papers, {
+      actor: "papers.ieeevis.org",
+      fetch,
+      pages: 5,
+    });
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1][0]).toContain("&cursor=c1");
     expect(map.size).toBe(1);
+  });
+
+  it("reads no feed without an account", async () => {
+    const fetch = vi.fn();
+    expect(await loadDiscussion([], { fetch })).toEqual(new Map());
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reads the configured account's feed", async () => {
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ feed: [] }),
+    }));
+    await loadDiscussion([], { actor: "papers.ieeevis.org", fetch });
+    expect(fetch.mock.calls[0][0]).toContain("actor=papers.ieeevis.org");
   });
 });
 

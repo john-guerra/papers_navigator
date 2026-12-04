@@ -14,6 +14,8 @@ import {
   token,
 } from "../lib/similarityScheme.js";
 import { estimateWidth, textBox } from "../lib/paperLabels.js";
+import { keepWindow } from "../lib/mapZoom.js";
+import { attachZoom } from "./mapZoom.js";
 import { nameSpot, similarityTerrain } from "../lib/placeQuery.js";
 import { bleedBox } from "../lib/bleedBox.js";
 import { quietCorner } from "../lib/quietCorner.js";
@@ -98,25 +100,32 @@ export function topCategories(data, field, n = MAX_CATEGORIES) {
 }
 
 /**
- * A topic label's lines: split after each ", " (topics are "a, b, c" keyword lists), then
- * words wrapped to about `max` characters per line. A single long word keeps its own line.
+ * A topic label's lines: its words wrapped to about `max` characters per line (commas stay with
+ * their word, so "Creative, generative, GenAI" takes two lines, not three). A single long word
+ * keeps its own line.
  */
 export function wrapLabel(text, max = 18) {
-  const parts = String(text ?? "").split(", ");
   const lines = [];
-  parts.forEach((part, i) => {
-    const words = `${part}${i < parts.length - 1 ? "," : ""}`.split(" ");
-    let line = "";
-    for (const word of words) {
-      if (line && line.length + 1 + word.length > max) {
-        lines.push(line);
-        line = word;
-      } else line = line ? `${line} ${word}` : word;
-    }
-    if (line) lines.push(line);
-  });
+  let line = "";
+  for (const word of String(text ?? "")
+    .split(" ")
+    .filter(Boolean)) {
+    if (line && line.length + 1 + word.length > max) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
   return lines;
 }
+
+/**
+ * The region brush's events when the map zooms: pointer drags with Shift or in select mode. The
+ * zoom controller (widgets/mapZoom.js) marks a press in select mode `event.selectRegion`: Vega's
+ * event filters can't read signals (`_` is undefined there, so a signal in one throws).
+ */
+const BRUSH_EVENTS =
+  "[pointerdown[event.shiftKey || event.selectRegion], window:pointerup] > window:pointermove!";
 
 /** Topic label line height in px (DESIGN.md: 1.1). */
 export const topicLineHeight = (fontSize) => Math.round(fontSize * 1.1);
@@ -300,6 +309,8 @@ export function scatterSpec(
     query = false,
     focus = false,
     matches = false,
+    zoom = false,
+    zoomWindow = null,
   } = {},
 ) {
   const categorical = color && colorType !== "quantitative";
@@ -378,8 +389,31 @@ export function scatterSpec(
   // layers (rings, topic labels, overlay cells) all sit inside the points' extent anyway.
   // The query marker (#100) sits inside it too (an average of drawn positions); its halo is clipped.
   const [xFixed, yFixed] = fixedDomains(data, x, y);
-  const xScale = { ...scale, ...(tween?.xScale ?? xFixed) };
-  const yScale = { ...scale, ...(tween?.yScale ?? yFixed) };
+  // Zoom (opt-in): the domains are the window the widget sets through zx0..zy1 (mapZoom.js), the
+  // tween's eased domains included (the widget sets those per frame too). selectMode: a plain
+  // drag selects a region instead of panning.
+  const zooming = zoom && xFixed.domain;
+  const start = transition
+    ? { x: transition.xDomain[0], y: transition.yDomain[0] }
+    : (zoomWindow ?? { x: xFixed.domain, y: yFixed.domain });
+  const zoomParams = zooming
+    ? [
+        { name: "zx0", value: start.x[0] },
+        { name: "zx1", value: start.x[1] },
+        { name: "zy0", value: start.y[0] },
+        { name: "zy1", value: start.y[1] },
+        { name: "selectMode", value: false },
+      ]
+    : [];
+  const zoomDomain = (lo, hi) => ({ domain: [{ expr: lo }, { expr: hi }] });
+  const xScale = {
+    ...scale,
+    ...(zooming ? zoomDomain("zx0", "zx1") : (tween?.xScale ?? xFixed)),
+  };
+  const yScale = {
+    ...scale,
+    ...(zooming ? zoomDomain("zy0", "zy1") : (tween?.yScale ?? yFixed)),
+  };
   const position = {
     x: { field: x, type: "quantitative", axis: null, scale: xScale },
     y: { field: y, type: "quantitative", axis: null, scale: yScale },
@@ -391,10 +425,23 @@ export function scatterSpec(
       type: "point",
       filled: true,
       opacity: 0.75,
-      ...(tween && { clip: true }),
+      ...((tween || zooming) && { clip: true }),
     },
     params: [
-      { name: "drag", select: { type: "interval", encodings: ["x", "y"] } },
+      {
+        name: "drag",
+        select: zooming
+          ? {
+              type: "interval",
+              encodings: ["x", "y"],
+              // A plain drag pans (mapZoom.js); Shift + drag or Select region mode selects
+              on: BRUSH_EVENTS,
+              translate: BRUSH_EVENTS,
+              zoom: false,
+              clear: false,
+            }
+          : { type: "interval", encodings: ["x", "y"] },
+      },
       { name: "click", select: { type: "point", fields: [id], on: "click" } },
     ],
     encoding: {
@@ -471,7 +518,7 @@ export function scatterSpec(
     ],
     mark: {
       type: "point",
-      ...(tween && { clip: true }),
+      ...((tween || zooming) && { clip: true }),
       filled: false,
       size: 110,
       strokeWidth: 1.5,
@@ -484,7 +531,14 @@ export function scatterSpec(
     },
   };
 
-  const shown = visibleLabels(data, labels, { x, y, width, height, labelSize });
+  const shown = visibleLabels(data, labels, {
+    x,
+    y,
+    width,
+    height,
+    labelSize,
+    window: transition ? null : zoomWindow,
+  });
   // Each topic label as its wrapped lines (wrapLabel) and their count, which centers the block
   const lineRows = (l) => {
     const lines = wrapLabel(l.text);
@@ -498,12 +552,7 @@ export function scatterSpec(
     };
   };
   const labelRows = [
-    ...(shown ?? []).map((l) => ({
-      ...lineRows(l),
-      [x]: l.x,
-      [y]: l.y,
-      ...(transition && { __old: 0, __s: transition.stageStart(l.cluster) }),
-    })),
+    ...topicLabelRows(shown, { x, y, transition }),
     ...(transition && shown?.length ? transition.fromLabels : []).map((l) => ({
       ...lineRows(l),
       [x]: l.x,
@@ -513,13 +562,16 @@ export function scatterSpec(
     })),
   ];
   const text = (mark) => ({
-    data: { values: labelRows },
+    // Named, so a zoomed map can swap in the labels that fit its window (view.data)
+    data: { name: TOPIC_DATA },
     ...(tween && { transform: tween.labelTransform }),
     // DESIGN.md: Newsreader medium, centered lines; Vega draws the first line at y and the
     // rest below it, so each label moves up by half its extra lines (and by its shift inside
     // the plot, #125)
     mark: {
       type: "text",
+      // Zoomed in, labels of topics just outside the window must not spill past the plot
+      ...(zooming && { clip: true }),
       fontSize: labelSize,
       fontWeight: 500,
       font: token("font-serif", "serif"),
@@ -538,7 +590,8 @@ export function scatterSpec(
     },
   });
   const background = token("color-background", "#fcf9f3");
-  const textLayers = shown?.length
+  // With zoom, the layers exist whenever there are labels: zooming can reveal some later
+  const textLayers = (zoom ? labels?.length : shown?.length)
     ? [
         text({
           fill: background,
@@ -603,9 +656,10 @@ export function scatterSpec(
     height,
     title,
     data: { values },
-    ...((nn || q || f) && {
+    ...((nn || q || f || textLayers.length) && {
       datasets: {
         ...(nn && { [NEIGHBOURS_DATA]: [] }),
+        ...(textLayers.length && { [TOPIC_DATA]: labelRows }),
         ...(q && { [QUERY_DATA]: [] }),
         ...(f && { [FOCUS_DATA]: [] }),
       },
@@ -620,6 +674,7 @@ export function scatterSpec(
             levelCut,
             ...matchParams,
             ...pickParams,
+            ...zoomParams,
             ...(tween?.params ?? []),
           ],
           layer: layers,
@@ -631,6 +686,7 @@ export function scatterSpec(
             levelCut,
             ...matchParams,
             ...pickParams,
+            ...zoomParams,
             ...(tween?.params ?? []),
           ],
         }),
@@ -664,6 +720,29 @@ export function scatterSpec(
 
 // Named dataset of the neighbour marks (#102), replaced with view.change (no redraw)
 const NEIGHBOURS_DATA = "nn";
+/** At most how often (ms) labels are re-placed while the map zooms or pans. */
+const LABEL_REPLACE_MS = 150;
+
+/**
+ * `fn` at most every `ms` while called repeatedly (the last call is never lost: a trailing run
+ * follows); `call(true)` runs it now.
+ */
+function throttle(fn, ms) {
+  let last = -Infinity;
+  let timer = null;
+  const run = () => {
+    if (timer != null) clearTimeout(timer);
+    timer = null;
+    last = performance.now();
+    fn();
+  };
+  return (now = false) => {
+    const wait = last + ms - performance.now();
+    if (now || wait <= 0) run();
+    else timer ??= setTimeout(run, wait);
+  };
+}
+const TOPIC_DATA = "topicLabels";
 // Named dataset of the query marker (#100), replaced with view.change (no redraw)
 const QUERY_DATA = "query";
 // Named dataset of the paper in focus in the list (#136), replaced with view.change (no redraw)
@@ -850,11 +929,34 @@ function drawQueryArea(layer, terrains, markers, toPixel) {
       path.setAttribute("d", d);
       path.setAttribute("fill-rule", "evenodd");
       path.setAttribute("class", "query-level");
+      // Zoomed in, the layer is scaled (areaZoomTransform): its outline keeps its width
+      path.setAttribute("vector-effect", "non-scaling-stroke");
       path.dataset.level = String(value);
       group.append(path);
     });
     layer.append(group);
   });
+}
+
+/**
+ * The transform (SVG matrix(sx 0 0 sy tx ty)) taking the search areas from where drawAreas drew
+ * them, the data extent `base.x` × `base.y` in a `base.width` × `base.height` px box at
+ * (`base.left`, `base.top`) with y up, to where the zoomed map shows them: `window` ({x, y} in
+ * data units) filling that box. No window: none.
+ */
+export function areaZoomTransform(base, window) {
+  if (!window) return { sx: 1, sy: 1, tx: 0, ty: 0 };
+  const { left, top, width, height } = base;
+  const wx = window.x[1] - window.x[0] || 1;
+  const wy = window.y[1] - window.y[0] || 1;
+  const sx = (base.x[1] - base.x[0]) / wx;
+  const sy = (base.y[1] - base.y[0]) / wy;
+  return {
+    sx,
+    sy,
+    tx: left * (1 - sx) + ((base.x[0] - window.x[0]) * width) / wx,
+    ty: (top + height) * (1 - sy) - ((base.y[0] - window.y[0]) * height) / wy,
+  };
 }
 
 /** The map tooltip of a query marker: what it is, that it is approximate, its nearest papers. */
@@ -1170,17 +1272,49 @@ function legendFor({
 export function visibleLabels(
   data,
   labels,
-  { x = "x", y = "y", width, height, labelSize = 15 },
+  { x = "x", y = "y", width, height, labelSize = 15, window = null },
 ) {
-  return labels?.length && typeof width === "number" && data.length
-    ? cullLabels(labels, {
-        width,
-        height,
-        xDomain: extent(data.map((d) => d[x])),
-        yDomain: extent(data.map((d) => d[y])),
-        fontSize: labelSize,
-      })
+  if (!(labels?.length && typeof width === "number" && data.length))
+    return labels;
+  // Zoomed (#map zoom): only the labels whose topic centre is in view, culled at the window's
+  // scales (more room per label, so more fit)
+  const inView = window
+    ? labels.filter(
+        (l) =>
+          l.x >= window.x[0] &&
+          l.x <= window.x[1] &&
+          l.y >= window.y[0] &&
+          l.y <= window.y[1],
+      )
     : labels;
+  return cullLabels(inView, {
+    width,
+    height,
+    xDomain: window?.x ?? extent(data.map((d) => d[x])),
+    yDomain: window?.y ?? extent(data.map((d) => d[y])),
+    fontSize: labelSize,
+  });
+}
+
+/** Rows of the topic labels' dataset: each label's wrapped lines, centre and pixel shift. */
+export function topicLabelRows(
+  shown,
+  { x = "x", y = "y", transition = null } = {},
+) {
+  return (shown ?? []).map((l) => {
+    const lines = wrapLabel(l.text);
+    return {
+      text: l.text,
+      lines,
+      n: lines.length,
+      // Shifted inside the plot near its edges (fitTopicLabel, #125)
+      __dx: l.dx ?? 0,
+      __dy: l.dy ?? 0,
+      [x]: l.x,
+      [y]: l.y,
+      ...(transition && { __old: 0, __s: transition.stageStart(l.cluster) }),
+    };
+  });
 }
 
 /** The per-point fields the tween formulas read (see tweenParts). */
@@ -1315,9 +1449,33 @@ export async function BrushableScatterPlot(data, options = {}) {
       duration: animate.duration,
       stageOf: animate.stageOf,
     });
+  // Zoom (opt-in, Explore): the window kept from the previous map, clamped to this one's extent
+  // (null = 1×); mid-animation the domains ease from what was on screen to it
+  const [xExtent, yExtent] = fixedDomains(data, x, y);
+  const zoomExtent =
+    options.zoom && xExtent.domain
+      ? { x: xExtent.domain, y: yExtent.domain }
+      : null;
+  const keptWindow =
+    zoomExtent && !options.resetZoom
+      ? keepWindow(previous?.zoomWindow ?? null, zoomExtent)
+      : null;
+  const zoomFrom =
+    zoomExtent && transition
+      ? (previous?.zoomWindow ?? {
+          x: transition.xDomain[0],
+          y: transition.yDomain[0],
+        })
+      : null;
+  const zoomTo = keptWindow ?? zoomExtent;
   // The tooltip follows the nearest point (attached below), not only exact hits on a dot
   const chart = await vegaSelected(
-    scatterSpec(data, { ...options, transition, tooltip: null }),
+    scatterSpec(data, {
+      ...options,
+      transition,
+      tooltip: null,
+      zoomWindow: zoomFrom ?? keptWindow,
+    }),
     {
       vegaConfig: {
         renderer,
@@ -1428,6 +1586,20 @@ export async function BrushableScatterPlot(data, options = {}) {
 
   // The tween: one signal update per frame; Vega recomputes positions and opacities
   let tm = transition ? 0 : Infinity;
+  // The `tm` signal, and with zoom the eased window (the spec's domains are the zoom params)
+  const tmSignals = (t) => {
+    chart.view.signal("tm", t);
+    if (zoomFrom) {
+      const xd = domainAt([zoomFrom.x, zoomTo.x], t, transition.total);
+      const yd = domainAt([zoomFrom.y, zoomTo.y], t, transition.total);
+      chart.view
+        .signal("zx0", xd[0])
+        .signal("zx1", xd[1])
+        .signal("zy0", yd[0])
+        .signal("zy1", yd[1]);
+    }
+    return chart.view;
+  };
   let frame = null;
   let resolveFinished;
   target.finished = new Promise((resolve) => (resolveFinished = resolve));
@@ -1446,7 +1618,7 @@ export async function BrushableScatterPlot(data, options = {}) {
     if (!transition || tm >= transition.total) return;
     if (frame != null) cancelFrame(frame);
     tm = transition.total;
-    await chart.view.signal("tm", tm).runAsync();
+    await tmSignals(tm).runAsync();
     settle();
   };
   if (transition) {
@@ -1457,7 +1629,7 @@ export async function BrushableScatterPlot(data, options = {}) {
       if (last != null) frameTimes.push(now - last);
       last = now;
       tm = Math.min(now - start, transition.total);
-      chart.view.signal("tm", tm).runAsync();
+      tmSignals(tm).runAsync();
       if (tm < transition.total) frame = nextFrame(tick);
       else {
         // Frame-to-frame times, for checking the 60 fps target (#82)
@@ -1481,6 +1653,78 @@ export async function BrushableScatterPlot(data, options = {}) {
       ? positionAt(transition.motion.get(d[id]), tm, transition.duration)
       : [d[x], d[y]];
 
+  // The topic labels on the map now (zoomed: those that fit the window); paper labels avoid them
+  let currentTopics =
+    visibleLabels(data, options.labels, {
+      x,
+      y,
+      width: options.width,
+      height: options.height,
+      labelSize: options.labelSize ?? 15,
+      window: transition ? null : keptWindow,
+    }) ?? [];
+  if (zoomExtent) {
+    target.zoom = attachZoom(target, chart.view, {
+      surface: chart.querySelector(".marks"),
+      extent: zoomExtent,
+      initial: keptWindow,
+      moving: () => Boolean(transition) && tm < transition.total,
+      brush: () => target.brush(),
+      // drag_x / drag_y: data units; drag_x_1 / drag_y_1: pixels
+      clearBrush: () =>
+        chart.view
+          .signal("drag_x_1", [])
+          .signal("drag_y_1", [])
+          .signal("drag_x", [])
+          .signal("drag_y", [])
+          .runAsync(),
+      unpin: () => target.unpinNeighbours?.(),
+      pointAt: (cx, cy, r) => target.pointAt(cx, cy, r),
+    });
+    // Labels follow the zoom: paper labels move every frame; which topic and paper labels fit
+    // is worked out again at most every LABEL_REPLACE_MS during a gesture, and when it ends
+    const recullTopics = () => {
+      if (!options.labels?.length) return;
+      currentTopics =
+        visibleLabels(data, options.labels, {
+          x,
+          y,
+          width: options.width,
+          height: options.height,
+          labelSize: options.labelSize ?? 15,
+          window: target.zoom.kept(),
+        }) ?? [];
+      chart.view
+        .data(
+          TOPIC_DATA,
+          topicLabelRows(currentTopics, {
+            x,
+            y,
+            // Settled rows for the tween's formulas (its motion is over)
+            transition: transition && { stageStart: () => 0 },
+          }),
+        )
+        .run();
+    };
+    const topicsLater = throttle(recullTopics, LABEL_REPLACE_MS);
+    const papersLater = throttle(
+      () => target.paperLabels?.render(),
+      LABEL_REPLACE_MS,
+    );
+    // A rebuild's animation drew the 1× labels: once it settles, those that fit the window
+    if (transition)
+      target.finished.then(() => {
+        recullTopics();
+        target.paperLabels?.render();
+      });
+    target.addEventListener("zoom", (event) => {
+      const end = event.detail.gesture === "end";
+      topicsLater(end);
+      target.paperLabels?.translate();
+      papersLater(end);
+    });
+  }
+
   /** What is on screen, for the next widget to animate from (stops the motion). */
   target.snapshot = () => {
     target.stop();
@@ -1493,6 +1737,17 @@ export async function BrushableScatterPlot(data, options = {}) {
         : // The data extent (the scales' own domains include the pixel padding)
           [extent(data.map((d) => d[x])), extent(data.map((d) => d[y]))];
     return {
+      // The zoomed window (null at 1× or without zoom), kept by the next map
+      zoomWindow:
+        target.zoom && !(transition && tm < transition.total)
+          ? target.zoom.kept()
+          : // Mid-motion: the eased window, if either end of the motion was zoomed
+            zoomFrom && (previous?.zoomWindow || keptWindow)
+            ? {
+                x: domainAt([zoomFrom.x, zoomTo.x], tm, transition.total),
+                y: domainAt([zoomFrom.y, zoomTo.y], tm, transition.total),
+              }
+            : null,
       positions: new Map(data.map((d) => [d[id], drawnAt(d)])),
       rows: new Map(data.map((d) => [d[id], d])),
       xDomain: domains[0],
@@ -1556,6 +1811,28 @@ export async function BrushableScatterPlot(data, options = {}) {
   }
   let areaTries = 0;
   let boxScroll = null;
+  // Where drawAreas drew the areas (areaZoomTransform's base), and the zoom applied to them: a
+  // transform per frame, never a redraw
+  let areaBase = null;
+  const zoomAreas = () => {
+    if (!areaBase) return;
+    const { sx, sy, tx, ty } = areaZoomTransform(
+      areaBase,
+      target.zoom?.window() ?? null,
+    );
+    for (const group of areaLayer.children)
+      group.setAttribute("transform", `matrix(${sx} 0 0 ${sy} ${tx} ${ty})`);
+    // Zoomed in, the areas of matches outside the window stop at the plot (its 10 px padding
+    // included); at 1× they may bleed past it (#181)
+    const { left, top, width, height } = areaBase;
+    const w = parseFloat(areaLayer.style.width) || 0;
+    const h = parseFloat(areaLayer.style.height) || 0;
+    areaLayer.style.clipPath =
+      sx > 1.001
+        ? `inset(${top - 10}px ${w - left - width - 10}px ${h - top - height - 10}px ${left - 10}px)`
+        : "";
+  };
+  target.addEventListener("zoom", zoomAreas);
   const drawAreas = () => {
     const surface = chart.querySelector(".marks");
     if (!surface) return;
@@ -1619,6 +1896,15 @@ export async function BrushableScatterPlot(data, options = {}) {
       ox - bx + 10 + ((px - x0) / (x1 - x0 || 1)) * w,
       oy - by + 10 + h - ((py - y0) / (y1 - y0 || 1)) * h,
     ]);
+    areaBase = {
+      left: ox - bx + 10,
+      top: oy - by + 10,
+      width: w,
+      height: h,
+      x: [x0, x1],
+      y: [y0, y1],
+    };
+    zoomAreas();
   };
   chart.view.addResizeListener?.(() => areas.length && drawAreas());
   // Each marker's name goes to the free side of its ★, off the topic labels (#172 re-review):
@@ -1817,14 +2103,6 @@ export async function BrushableScatterPlot(data, options = {}) {
   // the motion settles and redrawn (debounced) when the brush, relevance cut, pin or query changes
   if (options.paperLabels) {
     const labelSize = options.labelSize ?? 15;
-    const topics =
-      visibleLabels(data, options.labels, {
-        x,
-        y,
-        width: options.width,
-        height: options.height,
-        labelSize,
-      }) ?? [];
     // A text box centered on (cx, cy), `em` px per character at `size` px, 3 px clear around it
     const box = (cx, cy, text, size, em = 0.6) =>
       textBox({
@@ -1834,6 +2112,7 @@ export async function BrushableScatterPlot(data, options = {}) {
         height: size * 1.2,
         margin: 3,
       });
+    const rowsById = new Map(data.map((d) => [d[id], d]));
     const labels = attachPaperLabels(target, {
       ...options.paperLabels,
       view: chart.view,
@@ -1858,16 +2137,10 @@ export async function BrushableScatterPlot(data, options = {}) {
           ? [n.pinned, ...n.neighbours.map((d) => d.id)]
           : null;
       },
-      // The pinned paper's neighbour percentages take labels out of the budget (blocking their
-      // boxes would leave a dense cluster with no labels at all)
-      reserved: () =>
-        target.neighbours?.pinned != null
-          ? target.neighbours.neighbours.length
-          : 0,
       // Everything else drawn as text or on top: topic labels (their wrapped lines), the query
       // marker and its label, and the legend
       obstacles: (toPixel) => [
-        ...topics.map((l) => {
+        ...currentTopics.map((l) => {
           const [px, py] = toPixel([l.x, l.y]);
           // Where it is drawn: shifted inside the plot (fitTopicLabel, #125)
           return topicLabelBox(
@@ -1889,6 +2162,17 @@ export async function BrushableScatterPlot(data, options = {}) {
         }),
         ...legendBoxes(chart.view),
         ...(tapered?.box() ? [tapered.box()] : []),
+        // The pinned paper's neighbour percentages: 10px text 9px above each neighbour
+        ...(target.neighbours?.pinned != null
+          ? target.neighbours.neighbours.flatMap((n) => {
+              const row = rowsById.get(n.id);
+              if (!row) return [];
+              const [px, py] = toPixel(drawnAt(row));
+              return [
+                box(px, py - 9, `${Math.round(n.similarity * 100)}%`, 10),
+              ];
+            })
+          : []),
       ],
     });
     target.paperLabels = labels;

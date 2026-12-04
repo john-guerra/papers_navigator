@@ -17,6 +17,10 @@ DEPLOY_DIR=$(config deployDir)
 LEGACY_DIRS=$(config legacyDirs)
 SSH="ssh -i $DEPLOY_SSH_KEY"
 
+# The social cards must exist (a new conference's are made from a local build, scripts/og.js)
+node scripts/copyStatic.js --check-cards
+# The header's conference menu links to the other conferences: they must be live already
+node scripts/checkSites.js
 rm -rf dist src/.observablehq/cache
 npm run build
 
