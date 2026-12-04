@@ -6,6 +6,7 @@
 import { select, zoom as d3zoom, zoomIdentity, zoomTransform } from "d3";
 import {
   MAX_ZOOM,
+  describeView,
   transformFor,
   windowFor,
   zoomFilter,
@@ -16,6 +17,8 @@ import {
 export const PAN_THRESHOLD = 4;
 /** How long a click waits to be sure it isn't the first half of a double-click (ms). */
 export const DOUBLE_CLICK_MS = 250;
+/** How far an arrow key moves the view: this share of what's in view (#236). */
+export const KEY_PAN = 0.2;
 
 /**
  * Attaches zoom to a BrushableScatterPlot. `surface` is Vega's `.marks` element; `padding` the
@@ -77,9 +80,18 @@ export function attachZoom(
   // One finger scrolls the page (d3-zoom would take every touch)
   node.style.touchAction = "pan-y";
   node.style.cursor = "grab";
+  // Keyboard (#236): the map takes focus (the blue :focus-visible ring); its name says what it
+  // shows and which keys work, kept up to date as it zooms
+  node.tabIndex = 0;
+  const describe = (w) =>
+    node.setAttribute(
+      "aria-label",
+      `Map of papers. ${describeView(w, extent)}. Arrow keys move it, + and − zoom, 0 shows the whole map.`,
+    );
   // A drag that starts on a topic label pans; it never selects the label's text (#239)
   node.style.userSelect = "none";
   node.style.webkitUserSelect = "none";
+  describe(windowOf(zoomTransform(node)));
 
   // Frames: the latest transform is applied once Vega is free; "end" wins over "move"
   let pending = null;
@@ -98,6 +110,7 @@ export function attachZoom(
         .signal("zy0", w.y[0])
         .signal("zy1", w.y[1])
         .runAsync();
+      describe(w);
       target.dispatchEvent(
         new CustomEvent("zoom", { detail: { window: w, k: t.k, gesture } }),
       );
@@ -220,6 +233,32 @@ export function attachZoom(
     },
     { passive: false },
   );
+
+  node.addEventListener("keydown", (event) => {
+    // ⌘/Ctrl/Alt combinations stay the browser's (page zoom, history)
+    if (event.metaKey || event.ctrlKey || event.altKey || moving()) return;
+    const k = zoomTransform(node).k;
+    const step = {
+      ArrowLeft: [1, 0],
+      ArrowRight: [-1, 0],
+      ArrowUp: [0, 1],
+      ArrowDown: [0, -1],
+    }[event.key];
+    if (step)
+      selection.call(
+        behavior.translateBy,
+        (step[0] * KEY_PAN * size.width) / k,
+        (step[1] * KEY_PAN * size.height) / k,
+      );
+    else if (event.key === "+" || event.key === "=")
+      selection.call(behavior.scaleBy, 2);
+    else if (event.key === "-" || event.key === "_" || event.key === "−")
+      selection.call(behavior.scaleBy, 0.5);
+    else if (event.key === "0")
+      selection.call(behavior.transform, zoomIdentity);
+    else return;
+    event.preventDefault();
+  });
 
   const idle = () => running;
   const transformTo = (t) => {

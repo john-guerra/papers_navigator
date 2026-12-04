@@ -556,3 +556,62 @@ describe("zoomed in, only what's drawn can be hit (#238)", () => {
     ).toBe("p127");
   });
 });
+
+describe("keyboard (#236)", () => {
+  const key = (el, k, extra = {}) => {
+    const event = new KeyboardEvent("keydown", {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+      ...extra,
+    });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("the map can take focus and says what it shows and which keys work", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    expect(el.tabIndex).toBe(0);
+    expect(el.getAttribute("aria-label")).toMatch(/whole map/);
+    expect(el.getAttribute("aria-label")).toMatch(/arrow keys/i);
+    await widget.zoom.zoomBy(2);
+    expect(el.getAttribute("aria-label")).toMatch(/Zoomed in 2×/);
+  });
+
+  it("arrow keys move the view by a fifth of it, without scrolling the page", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    const before = widget.zoom.window();
+    const span = before.x[1] - before.x[0];
+    expect(key(el, "ArrowRight")).toBe(true);
+    await widget.zoom.idle();
+    const right = widget.zoom.window();
+    expect(right.x[0]).toBeCloseTo(before.x[0] + span / 5);
+    key(el, "ArrowUp");
+    await widget.zoom.idle();
+    expect(widget.zoom.window().y[0]).toBeGreaterThan(right.y[0]);
+  });
+
+  it("+ and − zoom, 0 resets; other keys are left alone", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    key(el, "+");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(2);
+    key(el, "=");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(4);
+    key(el, "-");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(2);
+    key(el, "0");
+    await widget.zoom.idle();
+    expect(widget.zoom.k()).toBeCloseTo(1);
+    expect(key(el, "a")).toBe(false);
+    // ⌘/Ctrl + / − / 0 stay the browser's page zoom
+    expect(key(el, "+", { metaKey: true })).toBe(false);
+    expect(key(el, "0", { ctrlKey: true })).toBe(false);
+  });
+});
