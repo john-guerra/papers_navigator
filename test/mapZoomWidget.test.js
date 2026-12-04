@@ -476,3 +476,64 @@ describe("search areas follow the zoom", () => {
     expect(layer.style.clipPath).toBe("");
   });
 });
+
+describe("gesture details (#239)", () => {
+  it("after a pan that ends off the map, the next click on the map isn't swallowed", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    const el = surface(widget);
+    el.querySelector("path.background").dispatchEvent(
+      pointer("pointerdown", 200, 150),
+    );
+    el.dispatchEvent(pointer("pointermove", 260, 150));
+    // Released over the page, not the map: its click lands elsewhere
+    document.body.dispatchEvent(pointer("pointerup", 600, 150));
+    document.body.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: 600, clientY: 150 }),
+    );
+    await widget.zoom.idle();
+    await new Promise((r) => setTimeout(r, 0));
+    let clicks = 0;
+    widget.addEventListener("click", () => clicks++);
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        shiftKey: true,
+        clientX: 200,
+        clientY: 150,
+      }),
+    );
+    expect(clicks).toBe(1);
+  });
+
+  it("a pan's own click is still swallowed", async () => {
+    const widget = await make();
+    await widget.zoom.zoomBy(2);
+    let clicks = 0;
+    widget.addEventListener("click", () => clicks++);
+    await drag(widget, [200, 150], [260, 150]);
+    surface(widget).dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: 260, clientY: 150 }),
+    );
+    expect(clicks).toBe(0);
+  });
+
+  it("text on the map (topic labels) can't be selected by a drag", async () => {
+    const widget = await make();
+    expect(surface(widget).style.userSelect).toBe("none");
+  });
+
+  it("a pan during the double-click zoom animation isn't undone by it", async () => {
+    const widget = await make();
+    const el = surface(widget);
+    el.dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true, clientX: 200, clientY: 150 }),
+    );
+    await new Promise((r) => setTimeout(r, 60));
+    await drag(widget, [200, 150], [120, 150]);
+    const after = widget.zoom.window();
+    await new Promise((r) => setTimeout(r, 400));
+    await widget.zoom.idle();
+    close(widget.zoom.window(), after);
+  });
+});

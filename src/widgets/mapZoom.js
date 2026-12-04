@@ -77,6 +77,9 @@ export function attachZoom(
   // One finger scrolls the page (d3-zoom would take every touch)
   node.style.touchAction = "pan-y";
   node.style.cursor = "grab";
+  // A drag that starts on a topic label pans; it never selects the label's text (#239)
+  node.style.userSelect = "none";
+  node.style.webkitUserSelect = "none";
 
   // Frames: the latest transform is applied once Vega is free; "end" wins over "move"
   let pending = null;
@@ -122,6 +125,8 @@ export function attachZoom(
       if (far < PAN_THRESHOLD) return;
       panned = true;
       node.style.cursor = "grabbing";
+      // A double-click zoom still animating would undo the pan with its later frames (#239)
+      selection.interrupt();
     }
     press.last = [event.clientX, event.clientY];
     const t = zoomTransform(node);
@@ -137,7 +142,12 @@ export function attachZoom(
     window.removeEventListener("pointerup", onUp, true);
     window.removeEventListener("pointercancel", onUp, true);
     node.style.cursor = "grab";
-    if (press && panned) schedule("end");
+    if (press && panned) {
+      schedule("end");
+      // The pan's own click follows at once (and is swallowed below); if the pointer was
+      // released off the map, no click comes here, so forget the pan before the next one (#239)
+      setTimeout(() => (panned = false), 0);
+    }
     press = null;
   };
   node.addEventListener(
