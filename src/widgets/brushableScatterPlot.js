@@ -119,9 +119,13 @@ export function wrapLabel(text, max = 18) {
   return lines;
 }
 
-/** The region brush's events when the map zooms: pointer drags with Shift or in select mode. */
+/**
+ * The region brush's events when the map zooms: pointer drags with Shift or in select mode. The
+ * zoom controller (widgets/mapZoom.js) marks a press in select mode `event.selectRegion`: Vega's
+ * event filters can't read signals (`_` is undefined there, so a signal in one throws).
+ */
 const BRUSH_EVENTS =
-  "[pointerdown[event.shiftKey || selectMode], window:pointerup] > window:pointermove!";
+  "[pointerdown[event.shiftKey || event.selectRegion], window:pointerup] > window:pointermove!";
 
 /** Topic label line height in px (DESIGN.md: 1.1). */
 export const topicLineHeight = (fontSize) => Math.round(fontSize * 1.1);
@@ -925,11 +929,34 @@ function drawQueryArea(layer, terrains, markers, toPixel) {
       path.setAttribute("d", d);
       path.setAttribute("fill-rule", "evenodd");
       path.setAttribute("class", "query-level");
+      // Zoomed in, the layer is scaled (areaZoomTransform): its outline keeps its width
+      path.setAttribute("vector-effect", "non-scaling-stroke");
       path.dataset.level = String(value);
       group.append(path);
     });
     layer.append(group);
   });
+}
+
+/**
+ * The transform (SVG matrix(sx 0 0 sy tx ty)) taking the search areas from where drawAreas drew
+ * them, the data extent `base.x` × `base.y` in a `base.width` × `base.height` px box at
+ * (`base.left`, `base.top`) with y up, to where the zoomed map shows them: `window` ({x, y} in
+ * data units) filling that box. No window: none.
+ */
+export function areaZoomTransform(base, window) {
+  if (!window) return { sx: 1, sy: 1, tx: 0, ty: 0 };
+  const { left, top, width, height } = base;
+  const wx = window.x[1] - window.x[0] || 1;
+  const wy = window.y[1] - window.y[0] || 1;
+  const sx = (base.x[1] - base.x[0]) / wx;
+  const sy = (base.y[1] - base.y[0]) / wy;
+  return {
+    sx,
+    sy,
+    tx: left * (1 - sx) + ((base.x[0] - window.x[0]) * width) / wx,
+    ty: (top + height) * (1 - sy) - ((base.y[0] - window.y[0]) * height) / wy,
+  };
 }
 
 /** The map tooltip of a query marker: what it is, that it is approximate, its nearest papers. */
@@ -1784,6 +1811,28 @@ export async function BrushableScatterPlot(data, options = {}) {
   }
   let areaTries = 0;
   let boxScroll = null;
+  // Where drawAreas drew the areas (areaZoomTransform's base), and the zoom applied to them: a
+  // transform per frame, never a redraw
+  let areaBase = null;
+  const zoomAreas = () => {
+    if (!areaBase) return;
+    const { sx, sy, tx, ty } = areaZoomTransform(
+      areaBase,
+      target.zoom?.window() ?? null,
+    );
+    for (const group of areaLayer.children)
+      group.setAttribute("transform", `matrix(${sx} 0 0 ${sy} ${tx} ${ty})`);
+    // Zoomed in, the areas of matches outside the window stop at the plot (its 10 px padding
+    // included); at 1× they may bleed past it (#181)
+    const { left, top, width, height } = areaBase;
+    const w = parseFloat(areaLayer.style.width) || 0;
+    const h = parseFloat(areaLayer.style.height) || 0;
+    areaLayer.style.clipPath =
+      sx > 1.001
+        ? `inset(${top - 10}px ${w - left - width - 10}px ${h - top - height - 10}px ${left - 10}px)`
+        : "";
+  };
+  target.addEventListener("zoom", zoomAreas);
   const drawAreas = () => {
     const surface = chart.querySelector(".marks");
     if (!surface) return;
@@ -1847,6 +1896,15 @@ export async function BrushableScatterPlot(data, options = {}) {
       ox - bx + 10 + ((px - x0) / (x1 - x0 || 1)) * w,
       oy - by + 10 + h - ((py - y0) / (y1 - y0 || 1)) * h,
     ]);
+    areaBase = {
+      left: ox - bx + 10,
+      top: oy - by + 10,
+      width: w,
+      height: h,
+      x: [x0, x1],
+      y: [y0, y1],
+    };
+    zoomAreas();
   };
   chart.view.addResizeListener?.(() => areas.length && drawAreas());
   // Each marker's name goes to the free side of its ★, off the topic labels (#172 re-review):

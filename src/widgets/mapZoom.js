@@ -143,6 +143,8 @@ export function attachZoom(
   node.addEventListener(
     "pointerdown",
     (event) => {
+      // In select mode a plain press starts the region brush (BRUSH_EVENTS reads this mark)
+      if (selectMode) event.selectRegion = true;
       if (
         event.pointerType === "touch" ||
         event.button !== 0 ||
