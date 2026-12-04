@@ -41,7 +41,9 @@ const pointer = (type, x, y, extra = {}) =>
   });
 const drag = async (widget, [x0, y0], [x1, y1], extra = {}) => {
   const el = surface(widget);
-  el.dispatchEvent(pointer("pointerdown", x0, y0, extra));
+  // On the plot's background, as in a browser: Vega's brush only starts on an item of the plot
+  const start = el.querySelector("path.background") ?? el;
+  start.dispatchEvent(pointer("pointerdown", x0, y0, extra));
   el.dispatchEvent(pointer("pointermove", (x0 + x1) / 2, (y0 + y1) / 2, extra));
   el.dispatchEvent(pointer("pointermove", x1, y1, extra));
   el.dispatchEvent(pointer("pointerup", x1, y1, extra));
@@ -129,6 +131,24 @@ describe("map zoom (opt-in)", () => {
     close(widget.zoom.window(), before);
   });
 
+  it("a shift+drag selects a region", async () => {
+    const widget = await make();
+    await drag(widget, [100, 100], [200, 200], { shiftKey: true });
+    await widget.view.runAsync();
+    expect(widget.brush()).not.toBeNull();
+  });
+
+  it("in select mode a plain drag (mouse or one finger) selects a region", async () => {
+    for (const pointerType of ["mouse", "touch"]) {
+      const widget = await make();
+      widget.zoom.setSelectMode(true);
+      await drag(widget, [100, 100], [200, 200], { pointerType });
+      await widget.view.runAsync();
+      expect(widget.brush(), pointerType).not.toBeNull();
+      document.body.replaceChildren();
+    }
+  });
+
   it("doesn't pan in select mode", async () => {
     const widget = await make();
     await widget.zoom.zoomBy(2);
@@ -143,8 +163,8 @@ describe("map zoom (opt-in)", () => {
     const brush = [spec, ...(spec.layer ?? [])]
       .flatMap((l) => l.params ?? [])
       .find((p) => p.name === "drag").select;
-    expect(brush.on).toContain("event.shiftKey || selectMode");
-    expect(brush.translate).toContain("event.shiftKey || selectMode");
+    expect(brush.on).toContain("event.shiftKey || event.selectRegion");
+    expect(brush.translate).toContain("event.shiftKey || event.selectRegion");
     expect(brush.zoom).toBe(false);
     expect(brush.clear).toBe(false);
     const top = spec.params ?? [];
@@ -385,5 +405,74 @@ describe("map zoom (opt-in)", () => {
     const rows = next.view.data("topicLabels");
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.x >= w.x[0] && r.x <= w.x[1])).toBe(true);
+  });
+});
+
+describe("search areas follow the zoom", () => {
+  it("areaZoomTransform maps where a point was drawn to where the zoomed map shows it", async () => {
+    const { areaZoomTransform } =
+      await import("../src/widgets/brushableScatterPlot.js");
+    // Drawn over x 0..19, y 0..19 into a 380 × 280 box whose top left is at (10, 20)
+    const base = {
+      left: 10,
+      top: 20,
+      width: 380,
+      height: 280,
+      x: [0, 19],
+      y: [0, 19],
+    };
+    const window = { x: [5, 9.75], y: [10, 14.75] };
+    const t = areaZoomTransform(base, window);
+    const drawn = ([dx, dy]) => [
+      base.left + (dx / 19) * 380,
+      base.top + 280 - (dy / 19) * 280,
+    ];
+    const shown = ([dx, dy]) => [
+      base.left + ((dx - 5) / 4.75) * 380,
+      base.top + 280 - ((dy - 10) / 4.75) * 280,
+    ];
+    for (const d of [
+      [5, 10],
+      [9.75, 14.75],
+      [7, 12],
+    ]) {
+      const [px, py] = drawn(d);
+      const [ex, ey] = shown(d);
+      expect(t.sx * px + t.tx).toBeCloseTo(ex);
+      expect(t.sy * py + t.ty).toBeCloseTo(ey);
+    }
+    expect(areaZoomTransform(base, null)).toEqual({
+      sx: 1,
+      sy: 1,
+      tx: 0,
+      ty: 0,
+    });
+  });
+
+  it("zoomed in, the areas are scaled and clipped to the plot; back at 1× neither", async () => {
+    const widget = await make({ query: true });
+    await widget.placeQuery([
+      {
+        label: "★ Your search",
+        text: "q",
+        nearest: [{ x: 9, y: 9, title: "t", similarity: 0.9 }],
+        scores: grid.map((d) => ({
+          x: d.x,
+          y: d.y,
+          score: Math.max(0, 1 - Math.hypot(d.x - 9, d.y - 9) / 4),
+        })),
+        levels: [0.3, 0.6],
+      },
+    ]);
+    await new Promise((r) => setTimeout(r, 50));
+    const layer = widget.querySelector(".query-area");
+    const group = layer.querySelector("g");
+    expect(group).not.toBeNull();
+    await widget.zoom.zoomBy(2);
+    expect(group.getAttribute("transform")).toMatch(/^matrix\(2(\.0+\d*)? /);
+    expect(layer.style.clipPath).toMatch(/^inset\(/);
+    await widget.zoom.reset();
+    expect(group.getAttribute("transform")).toMatch(/^matrix\(1 0 0 1 0 0\)$/);
+    expect(layer.style.clipPath).toBe("");
   });
 });
