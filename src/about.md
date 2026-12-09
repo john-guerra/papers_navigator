@@ -4,7 +4,7 @@ toc: false
 ---
 
 ```js
-import { STORAGE_ITEMS, conferenceDateRange, dataLicense, hostName } from "./lib/about.js";
+import { STORAGE_ITEMS, conferenceDateRange, dataLicense, dataSourceText, hostName, topicsText } from "./lib/about.js";
 import { bindMyPapersBadge } from "./components/badge.js";
 import { createFollowedStore } from "./lib/followed.js";
 import { startSyncTracking } from "./lib/sync/track.js";
@@ -93,10 +93,10 @@ const storageTable = html`<table class="about-storage">
 Papers Navigator is an open-source explorer for a conference program: search by meaning, a map of similar papers, filters, and a personal schedule (My Papers) that works on a phone at the venue.
 
 - **One codebase, one configuration per conference.** Everything specific to ${conference.name} (name, days, timezone, program website, example searches) lives in one configuration file, so the same app can serve other conferences.
-- **Data.** The program comes from the conference website, ${sourceLink()}. An offline script reads its public program pages (cached, at most one request per second; it never downloads PDFs) and turns them into the data this site ships. Times are shown in the conference timezone.${licenseNote}
+- **Data.** The program comes from the conference website, ${sourceLink()}. ${dataSourceText(conference)} Times are shown in the conference timezone.${licenseNote}
 - **Search by meaning.** Each paper's title and abstract was turned into a list of 384 numbers (an *embedding*) with the open MiniLM language model (all-MiniLM-L6-v2). When you search, the same model runs in your browser to embed your words, and papers are ranked by how close their embeddings are to yours. Your search never leaves your device.
 - **The map.** UMAP (also t-SNE and PCA) squeezes those 384 numbers into two, so similar papers sit close together. Positions are computed ahead of time; the Advanced options can compute more in your browser.
-- **Topics.** The labelled groups on the map come from HDBSCAN clustering on the map positions, named with each group's most distinctive words (c-TF-IDF).
+- **Topics.** ${topicsText(conference)}
 
 Previous versions: the <a href="https://johnguerra.co/viz/chi2026Papers/" target="_blank" rel="noopener">CHI 2026 papers explorer</a>.
 
@@ -163,7 +163,7 @@ Every dot is a paper; similar papers sit close together.
 
 - **Hover** near a dot for its title, authors, type, session and topic (and similarity after a search); the tooltip follows the nearest point, so you don't have to hit the dot exactly.
 - **Click or tap** a dot to open its details.
-- **Zoom and move the map:** ⌘/Ctrl + scroll, a trackpad pinch or two fingers zoom; drag to move it; **+**, **−** and **Reset zoom** sit above the map, and the small overview under it shows where you are (click it to jump). More topic and paper labels appear as you zoom in.
+- **Zoom and move the map:** ⌘/Ctrl + scroll, a trackpad pinch or two fingers zoom; drag to move it; **+**, **−** and **Reset zoom** sit above the map, and the small overview under it shows where you are (click it to jump). With the keyboard, Tab to the map, then use the arrow keys to move, **+** and **−** to zoom and **0** to see the whole map. More topic and paper labels appear as you zoom in.
 - **Select a region** to keep only the papers inside it: tap **Select region**, then drag (or Shift + drag on a laptop). The region becomes a chip ("Map region ✕"); a click on empty map space also clears it.
 - **Color by** Similarity (after a search; the legend in the corner runs from 0% to 60%+ similarity and a color means the same % in every search; 30% is marked "Good" when it is the search's Good level), Type, Room, Session or Topic.
 - **Topic labels** name the groups of similar papers; turn them off with the toggle under the map.

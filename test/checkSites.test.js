@@ -36,6 +36,21 @@ describe("unreachableSites", () => {
     expect(asked).toEqual(["https://example.org/vis/"]);
   });
 
+  it("passes a timeout signal and names the site that timed out", async () => {
+    let signal;
+    const fetch = async (url, options) => {
+      signal = options.signal;
+      const error = new Error("The operation was aborted due to timeout");
+      error.name = "TimeoutError";
+      throw error;
+    };
+    const down = await unreachableSites([vis, chi], "chi2026", fetch);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(down).toHaveLength(1);
+    expect(down[0].siteUrl).toBe("https://example.org/vis/");
+    expect(down[0].status).toMatch(/timed out after \d+ s/);
+  });
+
   it("counts a network failure as unreachable", async () => {
     const fetch = async () => {
       throw new Error("offline");

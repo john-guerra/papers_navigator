@@ -262,14 +262,16 @@ export function attachPaperLabels(
     // smart-labels clips the cells to its points' extent: the canvas corners (never labelled)
     // keep the cells of points near the edge as big as their room on screen.
     // Zoomed in, most papers are off screen: only those in view (and a margin, whose cells
-    // shape the ones at the edge) take part
+    // shape the ones at the edge) take part; those in the margin aren't drawn (the marks are
+    // clipped to the plot), so they are never labelled (#238)
     const margin = 60;
     const items = [
       ...rows
         .filter(allowed)
         .map((d) => {
           const [px, py] = toPixel([d[x], d[y]]);
-          return { d, px, py, ok: Boolean(d[label]) };
+          const inside = px >= 0 && px <= w && py >= 0 && py <= h;
+          return { d, px, py, ok: inside && Boolean(d[label]) };
         })
         .filter(
           (o) =>

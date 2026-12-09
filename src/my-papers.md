@@ -257,7 +257,7 @@ const shareButton = renderShareButton({
 const syncCtx = { stores: { followed: followedStore, rules: rulesStore, notes: notesStore, ratings: ratingsStore, disliked: dislikedStore, attended: attendedStore }, meta: createSyncMeta(conference.id), conferenceId: conference.id };
 const exportButton = html`<button>Export JSON</button>`;
 // Versions from the values themselves, so none is left out of a transfer (sync/exportFile.js)
-const exportText = () => exportTransfer({ followed: followedStore.value, rules: rulesStore.value.rules, exceptions: rulesStore.value.exceptions, notes: notesStore.value, ratings: ratingsStore.value, disliked: dislikedStore.value, attended: attendedStore.value }, syncCtx.meta, { deviceName: deviceLabel() });
+const exportText = () => exportTransfer({ followed: followedStore.value, rules: rulesStore.value.rules, exceptions: rulesStore.value.exceptions, notes: notesStore.value, ratings: ratingsStore.value, disliked: dislikedStore.value, attended: attendedStore.value }, syncCtx.meta, { deviceName: deviceLabel(), conference });
 const downloadFile = (file) => {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
   a.click();
@@ -287,7 +287,7 @@ const importText = async (text, name) => {
   // say what the file holds (#52)
   let parsed;
   try {
-    parsed = parseMyPapersFile(text);
+    parsed = parseMyPapersFile(text, { conference });
   } catch (error) {
     importStatus.textContent = `“${file.name}” can't be imported: ${error.message}`;
     return;

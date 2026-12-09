@@ -38,6 +38,7 @@ import { facetStrip } from "./widgets/facetStrip.js";
 import { BrushableScatterPlot, topCategories } from "./widgets/brushableScatterPlot.js";
 import { MapOverview } from "./widgets/mapOverview.js";
 import { mapZoomControls } from "./components/mapZoomControls.js";
+import { endsSelectMode } from "./lib/mapZoom.js";
 import { bindMyPapersBadge } from "./components/badge.js";
 import { relevanceControl } from "./widgets/relevanceControl.js";
 import { LEVEL_NAMES } from "./lib/relevanceLevels.js";
@@ -806,9 +807,18 @@ if (mapInput.zoom) {
   zoomSlot.replaceChildren(controls.buttons, controls.hint);
   overviewSlot.replaceChildren(overview);
   mapInput.zoom.setSelectMode(layout.classList.contains("select-mode"));
-  const onEscape = (event) => event.key === "Escape" && layout.classList.contains("select-mode") && setSelectMode(false);
-  document.addEventListener("keydown", onEscape);
-  invalidation.then(() => (controls.dispose(), document.removeEventListener("keydown", onEscape)));
+  // Capture: before the unpin and details handlers, which skip an Esc already taken
+  const onEscape = (event) => {
+    if (!endsSelectMode(event, { selectMode: layout.classList.contains("select-mode"), detailOpen: Boolean(document.querySelector(".paper-detail")) })) return;
+    event.preventDefault();
+    setSelectMode(false);
+  };
+  document.addEventListener("keydown", onEscape, true);
+  invalidation.then(() => (controls.dispose(), document.removeEventListener("keydown", onEscape, true)));
+} else {
+  // No zoom on this map (no papers to place): the last map's controls would act on nothing
+  zoomSlot.replaceChildren();
+  overviewSlot.replaceChildren();
 }
 ```
 

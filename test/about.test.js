@@ -134,3 +134,26 @@ describe("dataLicense", () => {
     });
   });
 });
+
+describe("About: data and topics follow the conference's config", () => {
+  it("dataSourceText: one program file (SIGCHI) or program pages (default)", async () => {
+    const { dataSourceText } = await import("../src/lib/about.js");
+    expect(dataSourceText({ fetcher: "sigchi" })).toMatch(/program file/);
+    expect(dataSourceText({ fetcher: "sigchi" })).not.toMatch(
+      /one request per second/,
+    );
+    expect(dataSourceText({})).toMatch(/one request per second/);
+  });
+
+  it("topicsText: map positions by default; embeddings and clustered types when configured", async () => {
+    const { topicsText } = await import("../src/lib/about.js");
+    expect(topicsText({})).toMatch(/clustering on the map positions/);
+    const chi = topicsText({
+      clusters: { space: "embedding", types: ["paper", "journal"] },
+    });
+    expect(chi).not.toMatch(/map positions/);
+    expect(chi).toMatch(/embeddings/);
+    expect(chi).toMatch(/papers and journal articles/);
+    expect(chi).toMatch(/closest topic/);
+  });
+});

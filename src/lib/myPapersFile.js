@@ -44,7 +44,8 @@ export function deviceLabel(nav = globalThis.navigator) {
 /**
  * My Papers export format v2: hand-added papers, watch rules and exceptions together (#49),
  * paper notes (#152, `{paperId: text}`, on any paper) and ratings (#203, `{paperId: 1..5}`);
- * older versions ignore the fields they don't know.
+ * older versions ignore the fields they don't know. `conference` (#242, `{id, name}` from the
+ * config) records where the file came from, so another conference's site can refuse it.
  */
 export function exportMyPapers(
   {
@@ -55,6 +56,7 @@ export function exportMyPapers(
     ratings = {},
     disliked = {},
     attended = {},
+    conference,
   },
   { device, deviceName, sync } = {},
 ) {
@@ -73,6 +75,9 @@ export function exportMyPapers(
   return JSON.stringify(
     {
       version: sync ? 3 : 2,
+      ...(conference?.id && {
+        conference: { id: conference.id, name: conference.name },
+      }),
       followed,
       rules,
       exceptions,
@@ -111,13 +116,29 @@ export function exportNote(
 /**
  * Reads an exported My Papers file: v2 objects or the original plain list of followed papers.
  * Throws on anything else, so imports fail loudly instead of silently changing the list.
+ * With `conference` (this site's `{id}`), also throws on a file from another conference (#242);
+ * files without a conference (exported before #242) import as before.
  */
-export function parseMyPapersFile(text) {
+export function parseMyPapersFile(text, { conference } = {}) {
   const data = JSON.parse(text);
   if (isPlainObject(data) && data.version > 3)
     throw new Error(
       "This file was made by a newer version of Papers Navigator. Reload the page and try again.",
     );
+  const from = data?.conference;
+  if (
+    conference?.id &&
+    typeof from?.id === "string" &&
+    from.id !== conference.id
+  ) {
+    const name =
+      typeof from.name === "string" && from.name.trim()
+        ? from.name.trim()
+        : from.id;
+    throw new Error(
+      `This file is from ${name}. Open it on that conference's Papers Navigator.`,
+    );
+  }
   const papers = Array.isArray(data) ? data : data?.followed;
   if (Array.isArray(papers) && !papers.every(isEntry))
     throw new Error("Some papers in this file are missing their id.");

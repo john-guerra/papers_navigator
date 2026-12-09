@@ -1776,10 +1776,17 @@ export async function BrushableScatterPlot(data, options = {}) {
     const sy = chart.view.scale("y");
     let best = null;
     let bestDistance = radius * radius;
+    // Zoomed in, the marks are clipped to the plot: a paper outside it isn't drawn, so it can't
+    // be tapped (#238)
+    const w = chart.view.width();
+    const h = chart.view.height();
     for (const d of data) {
       const [px, py] = drawnAt(d);
-      const dx = rect.left + ox + sx(px) - clientX;
-      const dy = rect.top + oy + sy(py) - clientY;
+      const ix = sx(px);
+      const iy = sy(py);
+      if (ix < 0 || ix > w || iy < 0 || iy > h) continue;
+      const dx = rect.left + ox + ix - clientX;
+      const dy = rect.top + oy + iy - clientY;
       const distance = dx * dx + dy * dy;
       if (distance <= bestDistance) {
         best = d;

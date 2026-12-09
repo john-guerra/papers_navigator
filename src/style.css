@@ -1272,6 +1272,12 @@ a.navbar-brand {
   position: relative;
 }
 
+/* The focused map (#236): vega-embed's box clips anything outside the SVG, so the ring is drawn
+   just inside its edge */
+.brushable-scatterplot svg.marks:focus-visible {
+  outline-offset: -3px;
+}
+
 .map-scroll-hint {
   position: absolute;
   top: 50%;

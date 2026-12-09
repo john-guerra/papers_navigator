@@ -68,13 +68,18 @@ export async function allConfigs(
   dir = fileURLToPath(new URL("../conferences/", import.meta.url)),
 ) {
   const entries = await readdir(dir, { withFileTypes: true });
-  return Promise.all(
-    entries
-      .filter((e) => e.isDirectory())
-      .map(async (e) =>
+  const configs = [];
+  for (const e of entries.filter((e) => e.isDirectory())) {
+    try {
+      configs.push(
         JSON.parse(await readFile(join(dir, e.name, "config.json"), "utf-8")),
-      ),
-  );
+      );
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      console.error(`! Skipping conferences/${e.name}: no config.json`);
+    }
+  }
+  return configs;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

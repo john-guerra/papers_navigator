@@ -6,6 +6,7 @@
 import { select, zoom as d3zoom, zoomIdentity, zoomTransform } from "d3";
 import {
   MAX_ZOOM,
+  describeView,
   transformFor,
   windowFor,
   zoomFilter,
@@ -16,6 +17,8 @@ import {
 export const PAN_THRESHOLD = 4;
 /** How long a click waits to be sure it isn't the first half of a double-click (ms). */
 export const DOUBLE_CLICK_MS = 250;
+/** How far an arrow key moves the view: this share of what's in view (#236). */
+export const KEY_PAN = 0.2;
 
 /**
  * Attaches zoom to a BrushableScatterPlot. `surface` is Vega's `.marks` element; `padding` the
@@ -77,6 +80,46 @@ export function attachZoom(
   // One finger scrolls the page (d3-zoom would take every touch)
   node.style.touchAction = "pan-y";
   node.style.cursor = "grab";
+  // Keyboard (#236): the map takes focus (the blue :focus-visible ring); its name says what it
+  // shows and which keys work, kept up to date as it zooms
+  node.tabIndex = 0;
+  // Its marks stay hidden from screen readers (#134: they'd walk every point); the surface
+  // itself is the named, focusable map, an application (its keys are its own)
+  for (const child of node.children) child.setAttribute("aria-hidden", "true");
+  node.removeAttribute("aria-hidden");
+  node.setAttribute("role", "application");
+  node.setAttribute("aria-roledescription", "map");
+  // Focus from a mouse or finger press isn't a request for the keys: arrows keep scrolling
+  // the page then; only a map reached with Tab takes them
+  let pressed = false;
+  let keyboardFocus = false;
+  // A press focuses (if it does) within its own task: forget it right after, or a press that
+  // didn't focus the map would make a later Tab look like a click
+  node.addEventListener(
+    "pointerdown",
+    () => {
+      pressed = true;
+      setTimeout(() => (pressed = false), 0);
+    },
+    true,
+  );
+  node.addEventListener("focus", () => {
+    keyboardFocus = !pressed;
+    pressed = false;
+  });
+  node.addEventListener("blur", () => {
+    keyboardFocus = false;
+    pressed = false;
+  });
+  const describe = (w) =>
+    node.setAttribute(
+      "aria-label",
+      `Map of papers. ${describeView(w, extent)}. Arrow keys move it, + and − zoom, 0 shows the whole map.`,
+    );
+  // A drag that starts on a topic label pans; it never selects the label's text (#239)
+  node.style.userSelect = "none";
+  node.style.webkitUserSelect = "none";
+  describe(windowOf(zoomTransform(node)));
 
   // Frames: the latest transform is applied once Vega is free; "end" wins over "move"
   let pending = null;
@@ -95,6 +138,7 @@ export function attachZoom(
         .signal("zy0", w.y[0])
         .signal("zy1", w.y[1])
         .runAsync();
+      describe(w);
       target.dispatchEvent(
         new CustomEvent("zoom", { detail: { window: w, k: t.k, gesture } }),
       );
@@ -122,6 +166,8 @@ export function attachZoom(
       if (far < PAN_THRESHOLD) return;
       panned = true;
       node.style.cursor = "grabbing";
+      // A double-click zoom still animating would undo the pan with its later frames (#239)
+      selection.interrupt();
     }
     press.last = [event.clientX, event.clientY];
     const t = zoomTransform(node);
@@ -137,7 +183,12 @@ export function attachZoom(
     window.removeEventListener("pointerup", onUp, true);
     window.removeEventListener("pointercancel", onUp, true);
     node.style.cursor = "grab";
-    if (press && panned) schedule("end");
+    if (press && panned) {
+      schedule("end");
+      // The pan's own click follows at once (and is swallowed below); if the pointer was
+      // released off the map, no click comes here, so forget the pan before the next one (#239)
+      setTimeout(() => (panned = false), 0);
+    }
     press = null;
   };
   node.addEventListener(
@@ -210,6 +261,67 @@ export function attachZoom(
     },
     { passive: false },
   );
+
+  // Safari's trackpad pinch arrives as GestureEvents, not ctrl + wheel: d3-zoom ignores them and
+  // Safari would zoom the whole page (#243). Zoom the map by the gesture's scale (cumulative
+  // from gesturestart) around the pointer. iOS fires them during a two-finger touch too, which
+  // d3-zoom already zooms: then they're only kept from zooming the page.
+  let fingers = 0;
+  const onTouches = (event) => (fingers = event.touches?.length ?? 0);
+  for (const type of ["touchstart", "touchend", "touchcancel"])
+    // Capture: d3-zoom stops a two-finger touchstart from going any further
+    node.addEventListener(type, onTouches, { passive: true, capture: true });
+  let gestureK = 1;
+  const onGesture = (event) => {
+    event.preventDefault();
+    // Each pinch starts from the zoom it finds, even one that begins mid-animation
+    if (event.type === "gesturestart") {
+      gestureK = zoomTransform(node).k;
+      return;
+    }
+    if (fingers || moving()) return;
+    if (event.type !== "gesturechange" || !(event.scale > 0)) return;
+    const k = Math.min(MAX_ZOOM, Math.max(1, gestureK * event.scale));
+    const r = node.getBoundingClientRect();
+    selection.call(behavior.scaleTo, k, [
+      event.clientX - r.left,
+      event.clientY - r.top,
+    ]);
+  };
+  for (const type of ["gesturestart", "gesturechange", "gestureend"])
+    node.addEventListener(type, onGesture, { passive: false });
+
+  node.addEventListener("keydown", (event) => {
+    // ⌘/Ctrl/Alt combinations stay the browser's (page zoom, history)
+    if (event.metaKey || event.ctrlKey || event.altKey || moving()) return;
+    if (!keyboardFocus) return;
+    const before = zoomTransform(node);
+    const k = before.k;
+    const step = {
+      ArrowLeft: [1, 0],
+      ArrowRight: [-1, 0],
+      ArrowUp: [0, 1],
+      ArrowDown: [0, -1],
+    }[event.key];
+    if (step)
+      selection.call(
+        behavior.translateBy,
+        (step[0] * KEY_PAN * size.width) / k,
+        (step[1] * KEY_PAN * size.height) / k,
+      );
+    else if (event.key === "+" || event.key === "=")
+      selection.call(behavior.scaleBy, 2);
+    else if (event.key === "-" || event.key === "_" || event.key === "−")
+      selection.call(behavior.scaleBy, 0.5);
+    else if (event.key === "0")
+      selection.call(behavior.transform, zoomIdentity);
+    else return;
+    // Only a key that moved the map is the map's: at 1× (or at an edge) the arrows still
+    // scroll the page
+    const after = zoomTransform(node);
+    if (after.k !== before.k || after.x !== before.x || after.y !== before.y)
+      event.preventDefault();
+  });
 
   const idle = () => running;
   const transformTo = (t) => {

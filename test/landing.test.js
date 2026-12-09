@@ -65,4 +65,20 @@ describe("allConfigs", () => {
     await writeFile(join(dir, ".DS_Store"), "junk");
     expect(await allConfigs(dir)).toEqual([{ id: "chi2026" }]);
   });
+
+  it("skips a folder without config.json, warning on stderr (like the conference switcher)", async () => {
+    const { vi } = await import("vitest");
+    const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { allConfigs } = await import("../scripts/landing.js");
+    const dir = await mkdtemp(join(tmpdir(), "conferences-"));
+    await mkdir(join(dir, "chi2026"));
+    await writeFile(join(dir, "chi2026", "config.json"), '{"id":"chi2026"}');
+    await mkdir(join(dir, "draft"));
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await allConfigs(dir)).toEqual([{ id: "chi2026" }]);
+    expect(warn.mock.calls.join(" ")).toContain("draft");
+    warn.mockRestore();
+  });
 });

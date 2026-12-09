@@ -803,4 +803,17 @@ describe("exportTransfer: every exported value carries its version", () => {
     // exporting writes nothing
     expect(ctx.storage.m.get(META)).toBe(before);
   });
+  it("records the conference, so another conference's site refuses it (#242)", async () => {
+    const { exportTransfer } = await import("../src/lib/sync/exportFile.js");
+    const ctx = device();
+    const vis = { id: "ieeevis2026", name: "IEEE VIS 2026" };
+    const text = exportTransfer(storeState(ctx), ctx.meta, {
+      conference: vis,
+      now: T1,
+    });
+    expect(JSON.parse(text).conference).toEqual(vis);
+    expect(() =>
+      parseMyPapersFile(text, { conference: { id: "chi2026" } }),
+    ).toThrow("This file is from IEEE VIS 2026.");
+  });
 });
